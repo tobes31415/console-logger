@@ -1,18 +1,18 @@
 import {
     createLoggerFor,
-    LogEvent,
+    type LogEvent,
     onLogEvent,
     customizeDefaultLogConfig,
     LogLevel,
-    LoggerConfig,
-} from "./console-logger";
+    type LoggerConfig,
+} from "./console-logger.js";
 import { describe, expect, it } from "vitest";
 
 function worksForLogLevel(level: LogLevel) {
     it("works for " + level, () => {
         let result: LogEvent = undefined as any;
         let count: number = 0;
-        const subFn = (event) => {
+        const subFn = (event: LogEvent) => {
             count++;
             result = event;
         };
@@ -33,7 +33,7 @@ describe("console-logger", () => {
     it("generates events", () => {
         let result: LogEvent = undefined as any;
         let count: number = 0;
-        const subFn = (event) => {
+        const subFn = (event: LogEvent) => {
             count++;
             result = event;
         };
@@ -65,7 +65,7 @@ describe("console-logger", () => {
     it("filters events at the global level", () => {
         let result: LogEvent = undefined as any;
         let count: number = 0;
-        const subFn = (event) => {
+        const subFn = (event: LogEvent) => {
             count++;
             result = event;
         };
@@ -97,7 +97,7 @@ describe("console-logger", () => {
     it("filters events at the individual logger level", () => {
         let result: LogEvent = undefined as any;
         let count: number = 0;
-        const subFn = (event) => {
+        const subFn = (event: LogEvent) => {
             count++;
             result = event;
         };
@@ -128,7 +128,7 @@ describe("console-logger", () => {
     it("filters events at the individual logger level via constructor", () => {
         let result: LogEvent = undefined as any;
         let count: number = 0;
-        const subFn = (event) => {
+        const subFn = (event: LogEvent) => {
             count++;
             result = event;
         };

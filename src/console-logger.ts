@@ -1,5 +1,5 @@
-import { Observable, Subject } from "@tobes31415/basic-observables";
-import { deepAssign, isNullorUndefined, nullishCoalesce } from "./util";
+import { type Observable, Subject } from "@tobes31415/basic-observables";
+import { deepAssign, isNullorUndefined, nullishCoalesce } from "./util.js";
 
 const APP_START_TIME = Date.now();
 
@@ -59,12 +59,13 @@ export interface Logger {
 }
 
 /**
- *
+ * Controls which messages are logged and how they are formatted
  */
 export interface LoggerConfig {
     defaultLogLevel: LogLevel;
     logThreshold: LogLevel;
-    include: (LogEventFormatSections | string)[];
+    /** Sections to print, in order. Any other string is printed as is. */
+    include: (LogEventFormatSections | (string & {}))[];
     style?: Partial<Record<LogEventFormatSections, string>>;
     format?: Partial<
         Record<LogEventFormatSections, string | ((value: any) => string)>
@@ -72,7 +73,7 @@ export interface LoggerConfig {
     delimiter: string;
 }
 
-const DEFUALT_STYLE = {
+const DEFAULT_STYLE = {
     namespace: "color: dimgray",
     level: "color: dimgray",
     uptime: "color: darkgray",
@@ -80,16 +81,16 @@ const DEFUALT_STYLE = {
 };
 const DEFAULT_FORMAT = {
     namespace: "[${namespace}]",
-    uptime: (uptime) => `${uptime / 1000}s`,
-    time: (time) => time.toISOString(),
-    level: (level) => level.toUpperCase(),
+    uptime: (uptime: number) => `${uptime / 1000}s`,
+    time: (time: Date) => time.toISOString(),
+    level: (level: LogLevel) => level.toUpperCase(),
     message: "${message}",
 };
 const DEFAULT_CONFIG: LoggerConfig = {
     defaultLogLevel: LogLevel.debug,
     logThreshold: LogLevel.debug,
     include: ["namespace", "uptime", "-", "message"],
-    style: Object.assign({}, DEFUALT_STYLE),
+    style: Object.assign({}, DEFAULT_STYLE),
     format: Object.assign({}, DEFAULT_FORMAT),
     delimiter: " ",
 };
@@ -112,14 +113,14 @@ export function createLoggerFor(
     config?: Partial<LoggerConfig>,
 ): Logger {
     let currentConfig = config;
-    const getConfig = () =>
-        deepAssign<LoggerConfig>({}, currentGlobalConfig, currentConfig);
+    const getConfig = (): LoggerConfig =>
+        deepAssign({}, currentGlobalConfig, currentConfig);
     const result: Logger = handleLog.bind(
         undefined,
         getConfig,
         namespace,
         undefined,
-    ) as any as Logger;
+    ) as Logger;
     Object.values(LogLevel).forEach(
         (level) =>
             (result[level] = handleLog.bind(
@@ -130,7 +131,7 @@ export function createLoggerFor(
             )),
     );
     result.config = (newConfig) => {
-        let previousConfig = currentConfig;
+        const previousConfig = currentConfig;
         currentConfig = deepAssign({}, previousConfig, newConfig);
     };
     return result;
@@ -167,7 +168,8 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
     const result: string[] = [];
     const styles: string[] = [];
     let isStyleApplied = false;
-    config.include.forEach((section) => {
+    config.include.forEach((include) => {
+        const section = include as LogEventFormatSections;
         const value = event[section];
         const interim: string[] = [];
         const clearStyle = () => {
@@ -184,7 +186,7 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
         } else {
             if (config.style && config.style[section]) {
                 interim.push("%c");
-                styles.push(config.style[section]!);
+                styles.push(config.style[section]);
                 isStyleApplied = true;
             } else {
                 clearStyle();

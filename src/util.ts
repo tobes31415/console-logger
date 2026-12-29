@@ -1,4 +1,4 @@
-export function deepAssign<T = any>(target: any, ...others: any[]): T {
+export function deepAssign(target: any, ...others: any[]): any {
     others.forEach((obj) => {
         Object.keys(obj ?? {}).forEach((key) => {
             const value = obj[key];

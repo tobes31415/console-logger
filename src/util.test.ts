@@ -1,4 +1,4 @@
-import { deepAssign, isNullorUndefined } from "./util";
+import { deepAssign, isNullorUndefined } from "./util.js";
 import { describe, expect, it } from "vitest";
 
 describe("deepAssign", () => {

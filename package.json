@@ -3,32 +3,24 @@
   "version": "2.0.1",
   "description": "Formats console logs while preserving stack trace info",
   "type": "module",
-  "types": "lib/console-logger.d.ts",
   "exports": {
-    ".": "./lib/console-logger.js"
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
   },
   "files": [
     "lib"
   ],
   "scripts": {
+    "clean": "node -e \"fs.rmSync('lib', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
     "test": "vitest run",
-    "build": "run-s pre-clean:* post-clean:* build:compile test build:copy:* bundle-cjs bundle-esm build:fix-imports:l build:remove-tests post-clean:*",
-    "build:compile": "tsc --declaration",
-    "build:fix-imports:l": "fix-tsc-esnext-imports lib",
-    "build:copy:flow": "cpy \"bin/**/!(*.test){*.js,*.d.ts}\" \"flow\"",
-    "build:copy:dts": "cpy \"bin/**/*.d.ts\" \"lib\"",
-    "build:remove-tests": "del-cli lib/*test*",
-    "lint": "oxlint",
+    "lint": "oxlint --type-aware",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "bundle-cjs": "esbuild src/index.ts --external:rxjs --minify --format=cjs --bundle --outfile=lib/log-commonjs.min.js",
-    "bundle-esm": "esbuild src/index.ts src/util.ts src/console-logger.ts --format=esm --outdir=lib",
-    "flowgen": "run-p flowgen:*",
-    "flowgen:log": "flowgen flow/log.d.ts -o lib/log-commonjs.min.js.flow",
-    "flowgen:index": "flowgen flow/index.d.ts -o lib/index.js.flow",
-    "pre-clean:lib": "del-cli lib",
-    "post-clean:bin": "del-cli bin",
-    "post-clean:flow": "del-cli flow"
+    "prepublishOnly": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run build"
   },
   "keywords": [
     "console",
@@ -42,16 +34,10 @@
   "author": "Jake Tober",
   "license": "MIT",
   "devDependencies": {
-    "cpy-cli": "^4.2.0",
-    "del-cli": "^5.0.0",
-    "esbuild": "^0.28.2",
-    "fix-tsc-esnext-imports": "^1.0.5",
-    "flowgen": "^1.21.0",
-    "npm-run-all": "^4.1.5",
     "oxlint": "^1.100.0",
     "oxlint-tsgolint": "^7.1.2000",
     "prettier": "^3.10.3",
-    "typescript": "~5.0.4",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
