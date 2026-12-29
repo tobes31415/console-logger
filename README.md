@@ -184,7 +184,3 @@ Messages support the console's own substitutions, so `logger("Hello %s", name)` 
 - A setting that is `undefined` is ignored. Before, `logThreshold: undefined` turned filtering off. `style` and `format` work as before.
 - A substitution such as `%s` in a message always gets the value you passed. Before, it could get the style of a section that came after the message.
 - A `%` in a namespace, literal, delimiter or formatted section is printed as is. Only messages support console substitutions.
-
-## Thank you
-
-Big thank you to Macadamian Technologies for donating time towards this open source project :-)
