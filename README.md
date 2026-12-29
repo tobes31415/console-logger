@@ -1,54 +1,150 @@
 # Console-Logger
 
-A Javascript console log formatter that logs the correct line number. Also supports forking logs to other log reporters so that you can have the benefit of both
+A JavaScript console log formatter that keeps the correct line number in browser consoles. It can also forward logs to other log reporters, so you get the benefit of both.
 
-# Installation
+## Installation
 
-    npm install --save @tobes31415/console-logger
+```sh
+npm install @tobes31415/console-logger
+```
 
-# Basic Useage
+The package is ESM only.
 
-    import { createLogFor } from "@tobes31415/console-logger";
+## Basic usage
 
-    const logger = createLogFor("My Module Name");
+### In the browser
 
-    console.log(...logger("This is a test", 123, "abc"));
-    // "[My Module Name] 0.5s This is a test", 123, "abc"
+`createLoggerFor` returns arguments for you to spread into a console call. Because your code makes the call, the console shows your line number instead of the library's.
 
-# Advanced Useage - Forking Log Events
+```ts
+import { createLoggerFor } from "@tobes31415/console-logger";
 
-    import { onLogEvent } from "@tobes31415-console-logger";
+const logger = createLoggerFor("My Module Name");
 
-    onLogEvent.subscribe(log => {
-      //log messages to a server or something
-      myServerLogger.log(log.message, ...);
-    })
+console.log(...logger("This is a test", 123, "abc"));
+// [My Module Name] 0.5s - This is a test 123 abc
 
-# Advanced Useage - Customizing the loggers Globally
+console.warn(...logger.warn("This is a warning"));
+```
 
-    import { customizeDefaultLogFormatter } from "@tobes31415-console-logger";
+### In Node
 
-    customizeDefaultLogFormatter({
-       format: {
-         uptime: ms => Math.round(ms / 1000) + "s",
-       },
-       style: {
-         uptime: "color:green"
-       }
-    });
+The Node console doesn't show line numbers, so `createNodeLoggerFor` prints directly.
 
-# Advanced Useage - Customizing individual loggers
+```ts
+import { createNodeLoggerFor } from "@tobes31415/console-logger";
 
-    import { createLogFor } from "@tobes31415-console-logger";
+const log = createNodeLoggerFor("My Module Name");
 
-    const logger = createLogFor("My Module Name");
+log.info("potato", { abc: 123 });
+// [My Module Name] 0.5s - potato { abc: 123 }
+```
 
-    logger.config({
-      logThreshold: "warn"
-    });
+- In a browser, or with an inspector attached to Node, the line number points at this library. Use `createLoggerFor` there.
+- Node ignores the CSS in `style`, so the output has no color.
 
-    console.log(...logger("This does not get logged"));
-    console.warn(...logger.warn("This one does get logged"));
+`createLoggerFor` also works in Node, but a message below the threshold prints a blank line there, because `console.log()` with no arguments still ends the line.
+
+## Forwarding log events
+
+Subscribers receive every message that passes its logger's threshold, from both kinds of logger.
+
+```ts
+import { onLogEvent } from "@tobes31415/console-logger";
+
+const subscription = onLogEvent.subscribe((event) => {
+    // Send the event to a server or something
+    navigator.sendBeacon("/logs", JSON.stringify(event));
+});
+
+// Later, to stop receiving events
+subscription.unsubscribe();
+```
+
+If a subscriber throws, the error is reported with `console.error` and the subscriber keeps receiving events.
+
+## Customizing all loggers
+
+This also affects loggers that already exist. Settings given to an individual logger take priority.
+
+```ts
+import { customizeDefaultLogConfig } from "@tobes31415/console-logger";
+
+customizeDefaultLogConfig({
+    format: {
+        uptime: (ms) => Math.round(ms / 1000) + "s",
+    },
+    style: {
+        uptime: "color: green",
+    },
+});
+```
+
+## Customizing individual loggers
+
+Pass a config when creating the logger, or call `config` later.
+
+```ts
+import { createLoggerFor } from "@tobes31415/console-logger";
+
+const logger = createLoggerFor("My Module Name", {
+    include: ["level", "namespace", "message"],
+});
+
+logger.config({ logThreshold: "warn" });
+
+console.log(...logger("This does not get logged"));
+console.warn(...logger.warn("This one does get logged"));
+```
+
+## Configuration
+
+Every setting is optional.
+
+| Setting           | Default                                   | Purpose                                                                          |
+| ----------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
+| `logThreshold`    | `"debug"`                                 | Ignore messages below this level. The order is `debug`, `info`, `warn`, `error`. |
+| `defaultLogLevel` | `"debug"`                                 | The level used when you call the logger directly, as in `logger("message")`.     |
+| `include`         | `["namespace", "uptime", "-", "message"]` | What to print, in order. Anything that isn't a section name is printed as is.    |
+| `delimiter`       | `" "`                                     | Text placed between the included items.                                          |
+| `format`          | See below                                 | How to print each section: a function, or a string such as `"[${namespace}]"`.   |
+| `style`           | Shades of gray, except for `message`      | CSS for each section.                                                            |
+
+The sections are:
+
+| Section     | Value passed to `format`              | Default output             |
+| ----------- | ------------------------------------- | -------------------------- |
+| `namespace` | The name given to the logger          | `[My Module Name]`         |
+| `message`   | The message                           | The message                |
+| `level`     | The log level                         | `WARN`                     |
+| `time`      | A `Date`                              | `2026-01-31T12:00:00.000Z` |
+| `uptime`    | Milliseconds since the library loaded | `0.5s`                     |
+
+Messages support the console's own substitutions, so `logger("Hello %s", name)` works.
+
+## API
+
+| Export                                    | Description                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `createLoggerFor(namespace, config?)`     | Creates a `Logger`, which returns console arguments.                                                    |
+| `createNodeLoggerFor(namespace, config?)` | Creates a `NodeLogger`, which prints directly.                                                          |
+| `customizeDefaultLogConfig(config)`       | Changes the settings shared by all loggers.                                                             |
+| `onLogEvent`                              | An observable of `LogEvent`. Has `subscribe` and `pipe`.                                                |
+| `LogLevel`                                | The log levels, as constants (`LogLevel.warn`) and as a type. Plain strings such as `"warn"` work too.  |
+| `Logger`, `NodeLogger`                    | Types. Call directly, or use `debug`, `info`, `warn` or `error`. Use `config` to change settings.       |
+| `LoggerConfig`                            | Type of the settings described above.                                                                   |
+| `LogEvent`                                | Type of an event: `message`, `extras` (the other arguments), `namespace`, `level`, `time` and `uptime`. |
+| `LogEventFormatSections`                  | Type of the section names.                                                                              |
+
+## Upgrading from 2.x
+
+- The CommonJS file `lib/log-commonjs.min.js` is gone. It couldn't be imported by package name, so this only matters if you loaded the file directly.
+- The compiled code targets ES2022.
+- `LogLevel` is no longer an enum. `LogLevel.warn` still works as a value, but use `"warn"` or `typeof LogLevel.warn` if you used it as a type.
+- One logger's `style` and `format` no longer affect other loggers.
+- Calling `customizeDefaultLogConfig` again keeps the settings from earlier calls.
+- `unsubscribe` now works, and a subscriber that throws is no longer dropped.
+- A `%` in a namespace, literal, delimiter or formatted section is printed as is. Only messages support console substitutions.
 
 ## Thank you
 
