@@ -6,7 +6,7 @@ import {
     customizeDefaultLogConfig,
     LogLevel,
     type LoggerConfig,
-} from "./console-logger.js";
+} from "./index.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function worksForLogLevel(level: LogLevel) {

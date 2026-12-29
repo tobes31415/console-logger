@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 const root = join(import.meta.dirname, "..");
 const workDir = join(root, "node_modules", ".readme-check");
 const readme = readFileSync(join(root, "README.md"), "utf8");
-const source = readFileSync(join(root, "src", "console-logger.ts"), "utf8");
+const source = readFileSync(join(root, "src", "index.ts"), "utf8");
 
 beforeAll(() => {
     rmSync(workDir, { recursive: true, force: true });
@@ -18,10 +18,11 @@ afterAll(() => {
 
 it("mentions every export in the API section", () => {
     const api = readme.split("## API")[1].split("\n## ")[0];
-    const names = [
-        ...source.matchAll(/^export (?:const|function|interface|type) (\w+)/gm),
-    ].map((match) => match[1]);
+    const names = [...source.matchAll(/^export \{([^}]*)\}/gm)].flatMap(
+        ([, list]) => list.replaceAll(/\btype\s/g, "").match(/\w+/g),
+    );
     expect(names).toContain("createLoggerFor");
+    expect(names).toContain("LoggerConfig");
     const missing = names.filter(
         (name) => !new RegExp(`\\b${name}\\b`).test(api),
     );

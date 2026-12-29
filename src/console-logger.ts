@@ -1,45 +1,9 @@
-import {
-    NativeObservable,
-    type NativeSubscriber,
-} from "@tobes31415/basic-observables";
-import { deepAssign } from "./util.js";
+import { type LoggerConfig, mergeConfig, resolveConfig } from "./config.js";
+import { emitLogEvent, type LogEvent } from "./events.js";
+import { formatLog } from "./format.js";
+import { isBelowThreshold, LogLevel } from "./log-level.js";
 
 const APP_START_TIME = Date.now();
-
-/**
- * Log level matches the console log levels
- */
-export const LogLevel = {
-    debug: "debug",
-    error: "error",
-    info: "info",
-    warn: "warn",
-} as const;
-export type LogLevel = (typeof LogLevel)[keyof typeof LogLevel];
-
-const LEVEL_SEVERITY: Record<LogLevel, number> = {
-    debug: 0,
-    info: 1,
-    warn: 2,
-    error: 3,
-};
-
-/**
- * The information broadcast to the observable when the logger is invoked
- */
-export interface LogEvent {
-    message: string;
-    extras: any[];
-    namespace: string;
-    time: Date;
-    uptime: number;
-    level: LogLevel;
-}
-
-/**
- * The sections of the log event controlled by the formatter
- */
-export type LogEventFormatSections = keyof Omit<LogEvent, "extras">;
 
 /**
  * Use this inside your console.log( ) to add formatting as well as forking to any third party loggers you may be using
@@ -68,154 +32,6 @@ export interface NodeLogger {
     warn(message: string, ...extras: any[]): void;
     info(message: string, ...extras: any[]): void;
     config(newConfig: Partial<LoggerConfig>): void;
-}
-
-/**
- * Controls which messages are logged and how they are formatted
- */
-export interface LoggerConfig {
-    defaultLogLevel: LogLevel;
-    logThreshold: LogLevel;
-    /** Sections to print, in order. Any other string is printed as is. */
-    include: (LogEventFormatSections | (string & {}))[];
-    style?: Partial<Record<LogEventFormatSections, string>>;
-    format?: Partial<
-        Record<LogEventFormatSections, string | ((value: any) => string)>
-    >;
-    delimiter: string;
-}
-
-const DEFAULT_STYLE = {
-    namespace: "color: dimgray",
-    level: "color: dimgray",
-    uptime: "color: darkgray",
-    time: "color: lightgray",
-};
-const DEFAULT_FORMAT = {
-    namespace: "[${namespace}]",
-    uptime: (uptime: number) => `${uptime / 1000}s`,
-    time: (time: Date) => time.toISOString(),
-    level: (level: LogLevel) => level.toUpperCase(),
-    message: "${message}",
-};
-const DEFAULT_CONFIG: LoggerConfig = {
-    defaultLogLevel: LogLevel.debug,
-    logThreshold: LogLevel.debug,
-    include: ["namespace", "uptime", "-", "message"],
-    style: Object.assign({}, DEFAULT_STYLE),
-    format: Object.assign({}, DEFAULT_FORMAT),
-    delimiter: " ",
-};
-
-/**
- * Merges settings into the target. An undefined setting is skipped, so that
- * `{ logThreshold: options.level }` is safe when there is no level. The exceptions
- * are style and format, where undefined removes the default.
- */
-function mergeConfig(
-    target: Partial<LoggerConfig>,
-    ...sources: (Partial<LoggerConfig> | undefined)[]
-): any {
-    const changes = sources.map((source) =>
-        Object.fromEntries(
-            Object.entries(source ?? {}).filter(
-                ([key, value]) =>
-                    value !== undefined || key === "style" || key === "format",
-            ),
-        ),
-    );
-    return deepAssign(target, ...changes);
-}
-
-const currentGlobalConfig: LoggerConfig = mergeConfig({}, DEFAULT_CONFIG);
-
-const CHAINABLE_METHODS = [
-    "map",
-    "filter",
-    "take",
-    "drop",
-    "takeUntil",
-    "flatMap",
-    "switchMap",
-    "inspect",
-    "catch",
-    "finally",
-] as const;
-
-/**
- * Reports errors from subscribers with console.error, including after operators such
- * as filter. They would otherwise be uncaught, which ends a Node process, and a
- * failing log reporter shouldn't do that.
- */
-function reportSubscriberErrors<T>(
-    observable: NativeObservable<T>,
-): NativeObservable<T> {
-    const original: any = observable;
-    const subscribe = observable.subscribe.bind(observable);
-    const overrides: Record<string, unknown> &
-        Pick<NativeObservable<T>, "subscribe"> = {
-        subscribe: (observerOrNext = {}, options) => {
-            const { next, error, complete } =
-                typeof observerOrNext === "function"
-                    ? { next: observerOrNext }
-                    : observerOrNext;
-            subscribe(
-                {
-                    next: (value) => callAndReport(() => next?.(value)),
-                    error: (reason) =>
-                        callAndReport(() => {
-                            if (!error) {
-                                throw reason;
-                            }
-                            error(reason);
-                        }),
-                    complete: () => callAndReport(() => complete?.()),
-                },
-                options,
-            );
-        },
-    };
-    CHAINABLE_METHODS.forEach((name) => {
-        const method = original[name];
-        overrides[name] = (...args: any[]) =>
-            reportSubscriberErrors(method.apply(observable, args));
-    });
-    return Object.assign(observable, overrides);
-}
-
-function callAndReport(callback: () => void) {
-    try {
-        callback();
-    } catch (reason) {
-        console.error("Error in onLogEvent subscriber", reason);
-    }
-}
-
-/** Reaches everyone who is subscribed, and is undefined when nobody is */
-let logEventSubscriber: NativeSubscriber<LogEvent> | undefined;
-
-/**
- * Emits every message that passes its logger's threshold. This is a native
- * Observable, or a stand-in where there isn't one. Use a signal to unsubscribe.
- */
-export const onLogEvent: NativeObservable<LogEvent> = reportSubscriberErrors(
-    new NativeObservable<LogEvent>((subscriber) => {
-        logEventSubscriber = subscriber;
-        subscriber.addTeardown(() => {
-            // Someone may have subscribed again while this one was closing
-            if (logEventSubscriber === subscriber) {
-                logEventSubscriber = undefined;
-            }
-        });
-    }),
-);
-
-/**
- * Changes the settings shared by all loggers, including ones that already exist.
- * Settings given to an individual logger take priority over these.
- */
-export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
-    mergeConfig(currentGlobalConfig, newConfig);
 }
 
 /**
@@ -254,11 +70,7 @@ function buildLogger<T>(
     const logAt =
         (level?: LogLevel) =>
         (message: string, ...extras: any[]): T => {
-            const config: LoggerConfig = mergeConfig(
-                {},
-                currentGlobalConfig,
-                currentConfig,
-            );
+            const config = resolveConfig(currentConfig);
             const actualLevel = level ?? config.defaultLogLevel;
             return output(
                 actualLevel,
@@ -283,7 +95,7 @@ function handleLog(
     message: string,
     extras: any[],
 ): any[] {
-    if (LEVEL_SEVERITY[level] < LEVEL_SEVERITY[config.logThreshold]) {
+    if (isBelowThreshold(level, config.logThreshold)) {
         return [];
     }
     const time = new Date();
@@ -295,89 +107,6 @@ function handleLog(
         time,
         uptime: time.getTime() - APP_START_TIME,
     };
-    logEventSubscriber?.next(logEvent);
+    emitLogEvent(logEvent);
     return formatLog(config, logEvent);
-}
-
-const FORMAT_SECTIONS: readonly string[] = [
-    "message",
-    "namespace",
-    "time",
-    "uptime",
-    "level",
-] satisfies LogEventFormatSections[];
-
-function isFormatSection(section: string): section is LogEventFormatSections {
-    return FORMAT_SECTIONS.includes(section);
-}
-
-function formatSection(
-    config: LoggerConfig,
-    event: LogEvent,
-    section: LogEventFormatSections,
-): string {
-    const value = event[section];
-    const formatter = config.format?.[section];
-    if (!formatter) {
-        return String(value);
-    }
-    if (typeof formatter === "string") {
-        // A replacer function, because "$" has special meaning in a replacement string
-        return formatter.replace("${" + section + "}", () => String(value));
-    }
-    if (typeof formatter === "function") {
-        return formatter(value);
-    }
-    console.error(formatter, config);
-    throw new Error("Log Formatter invalid, must be string or function");
-}
-
-function formatLog(config: LoggerConfig, event: LogEvent): any[] {
-    let isStyleApplied = false;
-    const parts = config.include.map((section) => {
-        const isSection = isFormatSection(section);
-        const style = (isSection && config.style?.[section]) || "";
-        // An empty style ends the previous one
-        const needsStyle = style !== "" || isStyleApplied;
-        isStyleApplied = style !== "";
-        return {
-            text: isSection ? formatSection(config, event, section) : section,
-            style: needsStyle ? style : undefined,
-            isMessage: section === "message",
-        };
-    });
-
-    // Consoles only process "%" when there are more arguments after the first
-    const hasArgs =
-        event.extras.length > 0 ||
-        parts.some(({ style }) => style !== undefined);
-    const escape = (text: string) =>
-        hasArgs ? text.replaceAll("%", "%%") : text;
-
-    // Consoles match arguments to the text in order, so these have to line up
-    const args: any[] = [];
-    const extras = [...event.extras];
-    const useExtras = (message: string) =>
-        message.replace(/%(?:[%sdifjoOc]|$)/g, (match) => {
-            if (match === "%%") {
-                return match;
-            }
-            if (match === "%" || extras.length === 0) {
-                return "%" + match;
-            }
-            args.push(extras.shift());
-            return match;
-        });
-
-    const output = parts.map(({ text, style, isMessage }) => {
-        if (style !== undefined) {
-            args.push(style);
-        }
-        const prefix = style === undefined ? "" : "%c";
-        if (isMessage) {
-            return prefix + (hasArgs ? useExtras(text) : text);
-        }
-        return prefix + escape(text);
-    });
-    return [output.join(escape(config.delimiter)), ...args, ...extras];
 }
