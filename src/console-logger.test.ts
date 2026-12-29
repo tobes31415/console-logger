@@ -1,5 +1,5 @@
 import { createLoggerFor, LogEvent, onLogEvent, customizeDefaultLogConfig, LogLevel, LoggerConfig } from './console-logger';
-import expect from "expect.js";
+import { describe, expect, it } from "vitest";
 
 describe("console-logger", () => {
     it("generates events", () => {
@@ -10,15 +10,15 @@ describe("console-logger", () => {
 
         const logger = createLoggerFor("banana");
         logger("test");
-        expect(count).to.be(1);
-        expect(result).to.be.ok();
-        expect(result.time).to.be.ok();
-        expect(result.uptime).to.be.ok();
+        expect(count).toBe(1);
+        expect(result).toBeTruthy();
+        expect(result.time).toBeTruthy();
+        expect(result.uptime).toBeGreaterThanOrEqual(0);
 
         delete (result as any).time;
         delete (result as any).uptime;
 
-        expect(result).to.eql({ namespace: "banana", level: "debug", message: "test", extras: [] })
+        expect(result).toEqual({ namespace: "banana", level: "debug", message: "test", extras: [] })
 
         sub.unsubscribe();
     });
@@ -31,10 +31,10 @@ describe("console-logger", () => {
 
             const logger = createLoggerFor("banana");
             logger[level]("test");
-            expect(count).to.be(1);
-            expect(result).to.be.ok();
+            expect(count).toBe(1);
+            expect(result).toBeTruthy();
 
-            expect(result.level).to.be(level)
+            expect(result.level).toBe(level)
 
             sub.unsubscribe();
         });
@@ -54,15 +54,15 @@ describe("console-logger", () => {
         logger("test1");
         logger.warn("test2");
 
-        expect(count).to.be(1);
-        expect(result).to.be.ok();
-        expect(result.time).to.be.ok();
-        expect(result.uptime).to.be.ok();
+        expect(count).toBe(1);
+        expect(result).toBeTruthy();
+        expect(result.time).toBeTruthy();
+        expect(result.uptime).toBeGreaterThanOrEqual(0);
 
         delete (result as any).time;
         delete (result as any).uptime;
 
-        expect(result).to.eql({ namespace: "banana", level: "warn", message: "test2", extras: [] })
+        expect(result).toEqual({ namespace: "banana", level: "warn", message: "test2", extras: [] })
 
         customizeDefaultLogConfig({ logThreshold: LogLevel.debug });
         sub.unsubscribe();
@@ -78,15 +78,15 @@ describe("console-logger", () => {
         logger("test1");
         logger.warn("test2");
 
-        expect(count).to.be(1);
-        expect(result).to.be.ok();
-        expect(result.time).to.be.ok();
-        expect(result.uptime).to.be.ok();
+        expect(count).toBe(1);
+        expect(result).toBeTruthy();
+        expect(result.time).toBeTruthy();
+        expect(result.uptime).toBeGreaterThanOrEqual(0);
 
         delete (result as any).time;
         delete (result as any).uptime;
 
-        expect(result).to.eql({ namespace: "banana", level: "warn", message: "test2", extras: [] })
+        expect(result).toEqual({ namespace: "banana", level: "warn", message: "test2", extras: [] })
 
         sub.unsubscribe();
     });
@@ -100,15 +100,15 @@ describe("console-logger", () => {
         logger("test1");
         logger.warn("test2");
 
-        expect(count).to.be(1);
-        expect(result).to.be.ok();
-        expect(result.time).to.be.ok();
-        expect(result.uptime).to.be.ok();
+        expect(count).toBe(1);
+        expect(result).toBeTruthy();
+        expect(result.time).toBeTruthy();
+        expect(result.uptime).toBeGreaterThanOrEqual(0);
 
         delete (result as any).time;
         delete (result as any).uptime;
 
-        expect(result).to.eql({ namespace: "banana", level: "warn", message: "test2", extras: [] })
+        expect(result).toEqual({ namespace: "banana", level: "warn", message: "test2", extras: [] })
 
         sub.unsubscribe();
     });
@@ -133,8 +133,8 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test", 1, 2, 3);
-        expect(result).to.be.ok();
-        expect(result).to.eql(["%clevel-format#%cThis is a literal#%cmessage-format", "level-style", "", "message-style", 1, 2, 3])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["%clevel-format#%cThis is a literal#%cmessage-format", "level-style", "", "message-style", 1, 2, 3])
     });
     it("formats logs", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -157,8 +157,8 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test", 1, 2, 3);
-        expect(result).to.be.ok();
-        expect(result).to.eql(["%clevel-format#%cmessage-format#%cnamespace-format#%ctime-format#%cuptime-format", "level-style", "message-style", "namespace-style", "time-style", "uptime-style", 1, 2, 3])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["%clevel-format#%cmessage-format#%cnamespace-format#%ctime-format#%cuptime-format", "level-style", "message-style", "namespace-style", "time-style", "uptime-style", 1, 2, 3])
     });
     it("Style gets reset", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -181,8 +181,8 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test", 1, 2, 3);
-        expect(result).to.be.ok();
-        expect(result).to.eql(["%clevel-format#%cmessage-format#namespace-format#%ctime-format#%cuptime-format", "level-style", "", "time-style", "", 1, 2, 3])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["%clevel-format#%cmessage-format#namespace-format#%ctime-format#%cuptime-format", "level-style", "", "time-style", "", 1, 2, 3])
     });
     it("Default delimiter is a space", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -199,8 +199,8 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test");
-        expect(result).to.be.ok();
-        expect(result).to.eql(["namespace-format uptime-format"])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["namespace-format uptime-format"])
     });
     it("throws an error for invalid formatter", () => {
         const testConfig: any = {
@@ -210,7 +210,7 @@ describe("console-logger", () => {
             include: ["namespace"]
         };
         const logger = createLoggerFor("banana", testConfig);
-        expect(() => logger("test", 1, 2, 3)).to.throwError();
+        expect(() => logger("test", 1, 2, 3)).toThrow();
     });
     it("missing formatter defaults to value", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -224,8 +224,8 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test");
-        expect(result).to.be.ok();
-        expect(result).to.eql(["banana"])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["banana"])
     });
     it("missing format section defaults to value", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -237,7 +237,7 @@ describe("console-logger", () => {
         };
         const logger = createLoggerFor("banana", testConfig);
         const result = logger("test");
-        expect(result).to.be.ok();
-        expect(result).to.eql(["banana"])
+        expect(result).toBeTruthy();
+        expect(result).toEqual(["banana"])
     });
 });
