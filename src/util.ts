@@ -1,6 +1,6 @@
 export function deepAssign<T = any>(target: any, ...others: any[]): T {
     others.forEach(obj => {
-        obj && Object.keys(obj).forEach(key => {
+        Object.keys(obj ?? {}).forEach(key => {
             const value = obj[key];
             const origValue = target[key];
             const bothAreObjects = typeof value === "object" && typeof origValue === "object" && value && origValue;

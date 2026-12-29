@@ -1,6 +1,24 @@
 import { createLoggerFor, LogEvent, onLogEvent, customizeDefaultLogConfig, LogLevel, LoggerConfig } from './console-logger';
 import { describe, expect, it } from "vitest";
 
+function worksForLogLevel(level: LogLevel) {
+    it("works for " + level, () => {
+        let result: LogEvent = undefined as any;
+        let count: number = 0;
+        const subFn = event => { count++; result = event };
+        const sub = onLogEvent.subscribe(subFn);
+
+        const logger = createLoggerFor("banana");
+        logger[level]("test");
+        expect(count).toBe(1);
+        expect(result).toBeTruthy();
+
+        expect(result.level).toBe(level)
+
+        sub.unsubscribe();
+    });
+}
+
 describe("console-logger", () => {
     it("generates events", () => {
         let result: LogEvent = undefined as any;
@@ -22,23 +40,6 @@ describe("console-logger", () => {
 
         sub.unsubscribe();
     });
-    function worksForLogLevel(level: LogLevel) {
-        it("works for " + level, () => {
-            let result: LogEvent = undefined as any;
-            let count: number = 0;
-            const subFn = event => { count++; result = event };
-            const sub = onLogEvent.subscribe(subFn);
-
-            const logger = createLoggerFor("banana");
-            logger[level]("test");
-            expect(count).toBe(1);
-            expect(result).toBeTruthy();
-
-            expect(result.level).toBe(level)
-
-            sub.unsubscribe();
-        });
-    }
     worksForLogLevel(LogLevel.debug);
     worksForLogLevel(LogLevel.error);
     worksForLogLevel(LogLevel.info);

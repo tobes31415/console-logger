@@ -103,8 +103,8 @@ export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
 export function createLoggerFor(namespace: string, config?: Partial<LoggerConfig>): Logger {
     let currentConfig = config;
     const getConfig = () => deepAssign<LoggerConfig>({}, currentGlobalConfig, currentConfig);
-    const result: Logger = (handleLog.bind(this, getConfig, namespace, undefined)) as any as Logger;
-    Object.values(LogLevel).forEach(level => result[level] = handleLog.bind(this, getConfig, namespace, level));
+    const result: Logger = (handleLog.bind(undefined, getConfig, namespace, undefined)) as any as Logger;
+    Object.values(LogLevel).forEach(level => result[level] = handleLog.bind(undefined, getConfig, namespace, level));
     result.config = (newConfig) => {
         let previousConfig = currentConfig;
         currentConfig = deepAssign({}, previousConfig, newConfig);
@@ -130,7 +130,7 @@ function handleLog(configFn: () => LoggerConfig, namespace: string, level: LogLe
     try {
         broadcastEvent.next(logEvent);
     }
-    catch (ignored) { }
+    catch { }
     return formatLog(config, logEvent);
 }
 
