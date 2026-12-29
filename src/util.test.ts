@@ -1,4 +1,4 @@
-import { deepAssign, isNullorUndefined } from './util';
+import { deepAssign, isNullorUndefined } from "./util";
 import { describe, expect, it } from "vitest";
 
 describe("deepAssign", () => {
@@ -47,7 +47,7 @@ describe("deepAssign", () => {
         const B = { abc: [1, 2] };
         const C = deepAssign({}, A, B);
         expect(C).toEqual({ abc: [1, 2] });
-    })
+    });
 });
 describe("isNullOrUndefined", () => {
     it("true for null or undefined", () => {
@@ -59,4 +59,4 @@ describe("isNullOrUndefined", () => {
         expect(isNullorUndefined("")).toEqual(false);
         expect(isNullorUndefined(0)).toEqual(false);
     });
-});
+});

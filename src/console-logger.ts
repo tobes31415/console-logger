@@ -10,7 +10,7 @@ export enum LogLevel {
     debug = "debug",
     error = "error",
     info = "info",
-    warn = "warn"
+    warn = "warn",
 }
 
 function LevelToNumber(level: LogLevel): number {
@@ -39,13 +39,13 @@ export interface LogEvent {
 }
 
 /**
- * The sections of the log event controlled by the formatter 
+ * The sections of the log event controlled by the formatter
  */
 export type LogEventFormatSections = keyof Omit<LogEvent, "extras">;
 
 /**
  * Use this inside your console.log( ) to add formatting as well as forking to any third party loggers you may be using
- * 
+ *
  * console.log(...logger("This is a test")); // if you omit the level it is assumed to be a debug message
  * console.error(...logger.error("This is an error"));
  */
@@ -59,14 +59,16 @@ export interface Logger {
 }
 
 /**
- * 
+ *
  */
 export interface LoggerConfig {
     defaultLogLevel: LogLevel;
     logThreshold: LogLevel;
     include: (LogEventFormatSections | string)[];
     style?: Partial<Record<LogEventFormatSections, string>>;
-    format?: Partial<Record<LogEventFormatSections, string | ((value: any) => string)>>;
+    format?: Partial<
+        Record<LogEventFormatSections, string | ((value: any) => string)>
+    >;
     delimiter: string;
 }
 
@@ -74,14 +76,14 @@ const DEFUALT_STYLE = {
     namespace: "color: dimgray",
     level: "color: dimgray",
     uptime: "color: darkgray",
-    time: "color: lightgray"
+    time: "color: lightgray",
 };
 const DEFAULT_FORMAT = {
     namespace: "[${namespace}]",
-    uptime: uptime => `${uptime / 1000}s`,
-    time: time => time.toISOString(),
-    level: level => level.toUpperCase(),
-    message: "${message}"
+    uptime: (uptime) => `${uptime / 1000}s`,
+    time: (time) => time.toISOString(),
+    level: (level) => level.toUpperCase(),
+    message: "${message}",
 };
 const DEFAULT_CONFIG: LoggerConfig = {
     defaultLogLevel: LogLevel.debug,
@@ -89,30 +91,58 @@ const DEFAULT_CONFIG: LoggerConfig = {
     include: ["namespace", "uptime", "-", "message"],
     style: Object.assign({}, DEFUALT_STYLE),
     format: Object.assign({}, DEFAULT_FORMAT),
-    delimiter: " "
-}
+    delimiter: " ",
+};
 const currentGlobalConfig = deepAssign({}, DEFAULT_CONFIG);
 
 const broadcastEvent = new Subject<LogEvent>();
 export const onLogEvent: Observable<LogEvent> = broadcastEvent;
 
 export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
-    deepAssign(currentGlobalConfig, DEFAULT_CONFIG, currentGlobalConfig, newConfig);
+    deepAssign(
+        currentGlobalConfig,
+        DEFAULT_CONFIG,
+        currentGlobalConfig,
+        newConfig,
+    );
 }
 
-export function createLoggerFor(namespace: string, config?: Partial<LoggerConfig>): Logger {
+export function createLoggerFor(
+    namespace: string,
+    config?: Partial<LoggerConfig>,
+): Logger {
     let currentConfig = config;
-    const getConfig = () => deepAssign<LoggerConfig>({}, currentGlobalConfig, currentConfig);
-    const result: Logger = (handleLog.bind(undefined, getConfig, namespace, undefined)) as any as Logger;
-    Object.values(LogLevel).forEach(level => result[level] = handleLog.bind(undefined, getConfig, namespace, level));
+    const getConfig = () =>
+        deepAssign<LoggerConfig>({}, currentGlobalConfig, currentConfig);
+    const result: Logger = handleLog.bind(
+        undefined,
+        getConfig,
+        namespace,
+        undefined,
+    ) as any as Logger;
+    Object.values(LogLevel).forEach(
+        (level) =>
+            (result[level] = handleLog.bind(
+                undefined,
+                getConfig,
+                namespace,
+                level,
+            )),
+    );
     result.config = (newConfig) => {
         let previousConfig = currentConfig;
         currentConfig = deepAssign({}, previousConfig, newConfig);
-    }
+    };
     return result;
 }
 
-function handleLog(configFn: () => LoggerConfig, namespace: string, level: LogLevel | undefined, message: string, ...extras: any[]): any[] {
+function handleLog(
+    configFn: () => LoggerConfig,
+    namespace: string,
+    level: LogLevel | undefined,
+    message: string,
+    ...extras: any[]
+): any[] {
     const config = configFn();
     const actualLevel = level || config.defaultLogLevel;
     if (LevelToNumber(actualLevel) < LevelToNumber(config.logThreshold)) {
@@ -125,12 +155,11 @@ function handleLog(configFn: () => LoggerConfig, namespace: string, level: LogLe
         level: actualLevel,
         extras,
         time,
-        uptime: (time.getTime() - APP_START_TIME),
-    }
+        uptime: time.getTime() - APP_START_TIME,
+    };
     try {
         broadcastEvent.next(logEvent);
-    }
-    catch { }
+    } catch {}
     return formatLog(config, logEvent);
 }
 
@@ -138,7 +167,7 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
     const result: string[] = [];
     const styles: string[] = [];
     let isStyleApplied = false;
-    config.include.forEach(section => {
+    config.include.forEach((section) => {
         const value = event[section];
         const interim: string[] = [];
         const clearStyle = () => {
@@ -147,7 +176,7 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
                 styles.push("");
                 isStyleApplied = false;
             }
-        }
+        };
 
         if (isNullorUndefined(value)) {
             clearStyle();
@@ -160,21 +189,29 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
             } else {
                 clearStyle();
             }
-            const formatter = config.format ? config.format[section] : undefined;
+            const formatter = config.format
+                ? config.format[section]
+                : undefined;
             if (!formatter) {
                 interim.push("" + value);
-            }
-            else if (typeof formatter === "string") {
-                interim.push(formatter.replace("${" + section + "}", "" + value));
-            }
-            else if (typeof formatter === "function") {
+            } else if (typeof formatter === "string") {
+                interim.push(
+                    formatter.replace("${" + section + "}", "" + value),
+                );
+            } else if (typeof formatter === "function") {
                 interim.push(formatter(value));
             } else {
                 console.error(formatter, config);
-                throw new Error("Log Formatter invalid, must be string or function");
+                throw new Error(
+                    "Log Formatter invalid, must be string or function",
+                );
             }
         }
         result.push(interim.join(""));
     });
-    return [result.join(nullishCoalesce(config.delimiter, " ")), ...styles, ...event.extras];
+    return [
+        result.join(nullishCoalesce(config.delimiter, " ")),
+        ...styles,
+        ...event.extras,
+    ];
 }
