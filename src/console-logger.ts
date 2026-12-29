@@ -1,9 +1,6 @@
 import {
-    type EventHandler,
-    type Observable,
-    type Observer,
-    Subject,
-    type Subscription,
+    NativeObservable,
+    type NativeSubscriber,
 } from "@tobes31415/basic-observables";
 import { deepAssign } from "./util.js";
 
@@ -111,45 +108,86 @@ const DEFAULT_CONFIG: LoggerConfig = {
 };
 const currentGlobalConfig = deepAssign({}, DEFAULT_CONFIG);
 
-class LogEventSubject extends Subject<LogEvent> {
-    override subscribe(
-        nextOrObserver: EventHandler<LogEvent> | Partial<Observer<LogEvent>>,
-        error?: EventHandler<any>,
-        complete?: EventHandler<void>,
-    ): Subscription {
-        let observer: Partial<Observer<LogEvent>> =
-            typeof nextOrObserver === "function"
-                ? { next: nextOrObserver, error, complete }
-                : nextOrObserver;
-        const subscription = super.subscribe({
-            next: (event) => {
-                // Subject drops a subscriber that throws. A failing log reporter should
-                // not stop receiving logs, so report its error and carry on.
-                try {
-                    observer.next?.(event);
-                } catch (reason) {
-                    console.error("Error in onLogEvent subscriber", reason);
-                }
-            },
-            error: (reason) => observer.error?.(reason),
-            complete: () => observer.complete?.(),
-        });
-        return {
-            unsubscribe: () => {
-                // As of basic-observables 2.0.1, unsubscribing from a Subject has no
-                // effect, so also let go of the observer to stop calling it.
-                observer = {};
-                subscription.unsubscribe();
-            },
-        };
+const CHAINABLE_METHODS = [
+    "map",
+    "filter",
+    "take",
+    "drop",
+    "takeUntil",
+    "flatMap",
+    "switchMap",
+    "inspect",
+    "catch",
+    "finally",
+] as const;
+
+/**
+ * Reports errors from subscribers with console.error, including after operators such
+ * as filter. They would otherwise be uncaught, which ends a Node process, and a
+ * failing log reporter shouldn't do that.
+ */
+function reportSubscriberErrors<T>(
+    observable: NativeObservable<T>,
+): NativeObservable<T> {
+    const original: any = observable;
+    const subscribe = observable.subscribe.bind(observable);
+    const overrides: Record<string, unknown> &
+        Pick<NativeObservable<T>, "subscribe"> = {
+        subscribe: (observerOrNext = {}, options) => {
+            const { next, error, complete } =
+                typeof observerOrNext === "function"
+                    ? { next: observerOrNext }
+                    : observerOrNext;
+            subscribe(
+                {
+                    next: (value) => callAndReport(() => next?.(value)),
+                    error: (reason) =>
+                        callAndReport(() => {
+                            if (!error) {
+                                throw reason;
+                            }
+                            error(reason);
+                        }),
+                    complete: () => callAndReport(() => complete?.()),
+                },
+                options,
+            );
+        },
+    };
+    CHAINABLE_METHODS.forEach((name) => {
+        const method = original[name];
+        overrides[name] = (...args: any[]) =>
+            reportSubscriberErrors(method.apply(observable, args));
+    });
+    return Object.assign(observable, overrides);
+}
+
+function callAndReport(callback: () => void) {
+    try {
+        callback();
+    } catch (reason) {
+        console.error("Error in onLogEvent subscriber", reason);
     }
 }
 
-const broadcastEvent = new LogEventSubject();
+/** Reaches everyone who is subscribed, and is undefined when nobody is */
+let logEventSubscriber: NativeSubscriber<LogEvent> | undefined;
+
 /**
- * Emits every message that passes its logger's threshold
+ * Emits every message that passes its logger's threshold. This is a native
+ * Observable, or a stand-in where there isn't one. Use a signal to unsubscribe.
  */
-export const onLogEvent: Observable<LogEvent> = broadcastEvent;
+export const onLogEvent: NativeObservable<LogEvent> = reportSubscriberErrors(
+    new NativeObservable<LogEvent>((subscriber) => {
+        logEventSubscriber = subscriber;
+        subscriber.addTeardown(() => {
+            // Someone may have subscribed again while this one was closing
+            if (logEventSubscriber === subscriber) {
+                logEventSubscriber = undefined;
+            }
+        });
+    }),
+);
 
 /**
  * Changes the settings shared by all loggers, including ones that already exist.
@@ -236,7 +274,7 @@ function handleLog(
         time,
         uptime: time.getTime() - APP_START_TIME,
     };
-    broadcastEvent.next(logEvent);
+    logEventSubscriber?.next(logEvent);
     return formatLog(config, logEvent);
 }
 

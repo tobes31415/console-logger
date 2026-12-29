@@ -12,6 +12,9 @@
   "files": [
     "lib"
   ],
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "clean": "node -e \"fs.rmSync('lib', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.build.json",
@@ -41,6 +44,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@tobes31415/basic-observables": "^2.0.1"
+    "@tobes31415/basic-observables": "^3.0.0"
   }
 }

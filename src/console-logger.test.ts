@@ -1,4 +1,3 @@
-import { filter } from "@tobes31415/basic-observables";
 import {
     createLoggerFor,
     createNodeLoggerFor,
@@ -18,7 +17,8 @@ function worksForLogLevel(level: LogLevel) {
             count++;
             result = event;
         };
-        const sub = onLogEvent.subscribe(subFn);
+        const controller = new AbortController();
+        onLogEvent.subscribe(subFn, { signal: controller.signal });
 
         const logger = createLoggerFor("banana");
         logger[level]("test");
@@ -27,7 +27,7 @@ function worksForLogLevel(level: LogLevel) {
 
         expect(result.level).toBe(level);
 
-        sub.unsubscribe();
+        controller.abort();
     });
 }
 
@@ -39,7 +39,8 @@ describe("console-logger", () => {
             count++;
             result = event;
         };
-        const sub = onLogEvent.subscribe(subFn);
+        const controller = new AbortController();
+        onLogEvent.subscribe(subFn, { signal: controller.signal });
 
         const logger = createLoggerFor("banana");
         logger("test");
@@ -58,7 +59,7 @@ describe("console-logger", () => {
             extras: [],
         });
 
-        sub.unsubscribe();
+        controller.abort();
     });
     worksForLogLevel(LogLevel.debug);
     worksForLogLevel(LogLevel.error);
@@ -71,7 +72,8 @@ describe("console-logger", () => {
             count++;
             result = event;
         };
-        const sub = onLogEvent.subscribe(subFn);
+        const controller = new AbortController();
+        onLogEvent.subscribe(subFn, { signal: controller.signal });
 
         const logger = createLoggerFor("banana");
         customizeDefaultLogConfig({ logThreshold: LogLevel.warn });
@@ -94,7 +96,7 @@ describe("console-logger", () => {
         });
 
         customizeDefaultLogConfig({ logThreshold: LogLevel.debug });
-        sub.unsubscribe();
+        controller.abort();
     });
     it("filters events at the individual logger level", () => {
         let result: LogEvent = undefined as any;
@@ -103,7 +105,8 @@ describe("console-logger", () => {
             count++;
             result = event;
         };
-        const sub = onLogEvent.subscribe(subFn);
+        const controller = new AbortController();
+        onLogEvent.subscribe(subFn, { signal: controller.signal });
 
         const logger = createLoggerFor("banana");
         logger.config({ logThreshold: LogLevel.warn });
@@ -125,7 +128,7 @@ describe("console-logger", () => {
             extras: [],
         });
 
-        sub.unsubscribe();
+        controller.abort();
     });
     it("filters events at the individual logger level via constructor", () => {
         let result: LogEvent = undefined as any;
@@ -134,7 +137,8 @@ describe("console-logger", () => {
             count++;
             result = event;
         };
-        const sub = onLogEvent.subscribe(subFn);
+        const controller = new AbortController();
+        onLogEvent.subscribe(subFn, { signal: controller.signal });
 
         const logger = createLoggerFor("banana", {
             logThreshold: LogLevel.warn,
@@ -157,7 +161,7 @@ describe("console-logger", () => {
             extras: [],
         });
 
-        sub.unsubscribe();
+        controller.abort();
     });
     it("support for literals", () => {
         const testConfig: Partial<LoggerConfig> = {
@@ -376,58 +380,93 @@ describe("console-logger", () => {
         const logger = createLoggerFor("banana", { include: ["message"] });
         expect(logger("user %s", "bob")).toEqual(["user %s", "bob"]);
     });
-    it("stops sending events after unsubscribing", () => {
-        let count = 0;
-        const handler = () => {
-            count++;
-        };
-        const subs = [
-            onLogEvent.subscribe(handler),
-            onLogEvent.subscribe({ next: handler }),
-        ];
+    it("stops sending events when the signal is aborted", () => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const handler = vi.fn();
+        const other = vi.fn();
+        const otherController = new AbortController();
+        onLogEvent.subscribe(handler, { signal });
+        onLogEvent.subscribe({ next: handler }, { signal });
+        onLogEvent.filter(() => true).subscribe(handler, { signal });
+        onLogEvent.subscribe(other, { signal: otherController.signal });
         const logger = createLoggerFor("banana");
         logger("one");
-        expect(count).toBe(2);
-        subs.forEach((sub) => sub.unsubscribe());
+        expect(handler).toHaveBeenCalledTimes(3);
+        controller.abort();
         logger("two");
-        expect(count).toBe(2);
+        otherController.abort();
+        logger("three");
+        expect(handler).toHaveBeenCalledTimes(3);
+        expect(other).toHaveBeenCalledTimes(2);
     });
-    it("supports piping events through operators", () => {
-        const namespaces: string[] = [];
-        const sub = onLogEvent
-            .pipe<LogEvent>(filter<LogEvent>((e) => e.namespace === "keep"))
-            .subscribe((e: LogEvent) => {
-                namespaces.push(e.namespace);
-            });
-        createLoggerFor("keep")("test");
-        createLoggerFor("drop")("test");
-        sub.unsubscribe();
-        expect(namespaces).toEqual(["keep"]);
+    it("can be subscribed to again after everyone has left", () => {
+        const logger = createLoggerFor("banana");
+        const handler = vi.fn();
+        const first = new AbortController();
+        const second = new AbortController();
+        // Subscribing while the last subscriber is leaving
+        first.signal.addEventListener("abort", () => {
+            onLogEvent.subscribe(handler, { signal: second.signal });
+        });
+        onLogEvent.subscribe(() => {}, { signal: first.signal });
+        first.abort();
+        logger("one");
+        expect(handler).toHaveBeenCalledTimes(1);
+        second.abort();
     });
-    it("keeps subscribers that throw and reports the error", () => {
-        const failure = new Error("subscriber failed");
+    it("supports chaining operators", async () => {
+        const messages = onLogEvent
+            .filter((event) => event.namespace === "keep")
+            .map((event) => event.message)
+            .take(2)
+            .toArray();
+        createLoggerFor("keep")("one");
+        createLoggerFor("drop")("two");
+        createLoggerFor("keep")("three");
+        expect(await messages).toEqual(["one", "three"]);
+    });
+    it("reports errors from subscribers and keeps them subscribed", () => {
         const report = vi.spyOn(console, "error").mockImplementation(() => {});
-        let count = 0;
-        const handler = () => {
-            count++;
+        const controller = new AbortController();
+        const { signal } = controller;
+        const failure = new Error("subscriber failed");
+        const handler = vi.fn(() => {
             throw failure;
-        };
-        const subs = [
-            onLogEvent.subscribe(handler),
-            onLogEvent.subscribe({ next: handler }),
-        ];
+        });
         try {
+            onLogEvent.subscribe(handler, { signal });
+            onLogEvent.subscribe({ next: handler }, { signal });
+            onLogEvent
+                .filter(() => true)
+                .map((event) => event.message)
+                .subscribe(handler, { signal });
             const logger = createLoggerFor("banana");
             logger("one");
             logger("two");
-            expect(count).toBe(4);
-            expect(report).toHaveBeenCalledTimes(4);
+            expect(handler).toHaveBeenCalledTimes(6);
+            expect(report).toHaveBeenCalledTimes(6);
             expect(report.mock.lastCall).toContain(failure);
-            subs.forEach((sub) => sub.unsubscribe());
-            logger("three");
-            expect(count).toBe(4);
         } finally {
-            subs.forEach((sub) => sub.unsubscribe());
+            controller.abort();
+            report.mockRestore();
+        }
+    });
+    it("reports errors from operators unless they are handled", () => {
+        const report = vi.spyOn(console, "error").mockImplementation(() => {});
+        const failure = new Error("operator failed");
+        const fail = () => {
+            throw failure;
+        };
+        const onError = vi.fn();
+        try {
+            onLogEvent.filter(fail).subscribe(() => {});
+            onLogEvent.map(fail).subscribe({ error: onError });
+            createLoggerFor("banana")("test");
+            expect(report).toHaveBeenCalledTimes(1);
+            expect(report.mock.lastCall).toContain(failure);
+            expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+        } finally {
             report.mockRestore();
         }
     });
@@ -472,16 +511,20 @@ describe("createNodeLoggerFor", () => {
     });
     it("prints and emits nothing when filtered", () => {
         const events: LogEvent[] = [];
-        const sub = onLogEvent.subscribe((event: LogEvent) => {
-            events.push(event);
-        });
+        const controller = new AbortController();
+        onLogEvent.subscribe(
+            (event) => {
+                events.push(event);
+            },
+            { signal: controller.signal },
+        );
         const logger = createNodeLoggerFor("banana");
         logger.config({ logThreshold: "error" });
         logger.warn("hidden");
         expect(console.warn).not.toBeCalled();
         logger.error("shown");
         expect(console.error).toHaveBeenCalledTimes(1);
-        sub.unsubscribe();
+        controller.abort();
         expect(events.map((event) => event.message)).toEqual(["shown"]);
     });
 });

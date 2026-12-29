@@ -8,7 +8,7 @@ A JavaScript console log formatter that keeps the correct line number in browser
 npm install @tobes31415/console-logger
 ```
 
-The package is ESM only.
+The package is ESM only. It needs Node 24, Chrome 134, Firefox 141 or Safari 27.3, or later.
 
 ## Basic usage
 
@@ -52,16 +52,25 @@ Subscribers receive every message that passes its logger's threshold, from both 
 ```ts
 import { onLogEvent } from "@tobes31415/console-logger";
 
-const subscription = onLogEvent.subscribe((event) => {
-    // Send the event to a server or something
-    navigator.sendBeacon("/logs", JSON.stringify(event));
-});
+const controller = new AbortController();
+
+onLogEvent
+    .filter((event) => event.level === "error")
+    .subscribe(
+        (event) => {
+            // Send the event to a server or something
+            navigator.sendBeacon("/logs", JSON.stringify(event));
+        },
+        { signal: controller.signal },
+    );
 
 // Later, to stop receiving events
-subscription.unsubscribe();
+controller.abort();
 ```
 
-If a subscriber throws, the error is reported with `console.error` and the subscriber keeps receiving events.
+`onLogEvent` is a [native `Observable`](https://wicg.github.io/observable/) in browsers that have one. Elsewhere, such as in Node, it is a stand-in from [basic-observables](https://github.com/tobes31415/basic-observables) that behaves the same way, with the same operators.
+
+If a subscriber or an operator throws, the error is reported with `console.error` instead of being left uncaught, so it doesn't end a Node process. A subscriber that throws keeps receiving events. This doesn't cover promises: if your callback is async, catch its errors yourself.
 
 ## Customizing all loggers
 
@@ -129,7 +138,7 @@ Messages support the console's own substitutions, so `logger("Hello %s", name)` 
 | `createLoggerFor(namespace, config?)`     | Creates a `Logger`, which returns console arguments.                                                    |
 | `createNodeLoggerFor(namespace, config?)` | Creates a `NodeLogger`, which prints directly.                                                          |
 | `customizeDefaultLogConfig(config)`       | Changes the settings shared by all loggers.                                                             |
-| `onLogEvent`                              | An observable of `LogEvent`. Has `subscribe` and `pipe`.                                                |
+| `onLogEvent`                              | A native-style observable of `LogEvent`. Use a `signal` to unsubscribe.                                 |
 | `LogLevel`                                | The log levels, as constants (`LogLevel.warn`) and as a type. Plain strings such as `"warn"` work too.  |
 | `Logger`, `NodeLogger`                    | Types. Call directly, or use `debug`, `info`, `warn` or `error`. Use `config` to change settings.       |
 | `LoggerConfig`                            | Type of the settings described above.                                                                   |
@@ -139,11 +148,16 @@ Messages support the console's own substitutions, so `logger("Hello %s", name)` 
 ## Upgrading from 2.x
 
 - The CommonJS file `lib/log-commonjs.min.js` is gone. It couldn't be imported by package name, so this only matters if you loaded the file directly.
-- The compiled code targets ES2022.
+- Node 24 or later is required.
+- `onLogEvent` now follows the native `Observable` interface:
+    - `subscribe` returns nothing. Pass `{ signal }` instead of calling `unsubscribe()`, which had no effect in 2.x.
+    - `subscribe(next, error, complete)` isn't supported. Pass an observer object instead.
+    - `pipe` is gone. Use methods such as `.filter(fn)` and `.map(fn)`. To use the operators from basic-observables, wrap it first: `from(onLogEvent).pipe(...)`.
+- If you also use `@tobes31415/basic-observables` or `@tobes31415/dispose` directly, upgrade them to 3 and 6 at the same time. Cleanup handlers added through dispose 5 are silently ignored by version 6.
 - `LogLevel` is no longer an enum. `LogLevel.warn` still works as a value, but use `"warn"` or `typeof LogLevel.warn` if you used it as a type.
 - One logger's `style` and `format` no longer affect other loggers.
 - Calling `customizeDefaultLogConfig` again keeps the settings from earlier calls.
-- `unsubscribe` now works, and a subscriber that throws is no longer dropped.
+- A subscriber that throws is no longer dropped. Its error is reported with `console.error`.
 - A `%` in a namespace, literal, delimiter or formatted section is printed as is. Only messages support console substitutions.
 
 ## Thank you
