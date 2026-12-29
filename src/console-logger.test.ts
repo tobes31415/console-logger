@@ -525,6 +525,115 @@ describe("console-logger", () => {
             });
         }
     });
+    it("prints the namespace, uptime and message by default", () => {
+        const [text, ...args] = createLoggerFor("banana")("test", 1);
+        expect(text).toMatch(/^%c\[banana\] %c\d+(\.\d+)?s %c- test$/);
+        expect(args).toEqual(["color: dimgray", "color: darkgray", "", 1]);
+    });
+    it("has a default format and style for every section", () => {
+        vi.useFakeTimers({ now: new Date("2026-01-31T12:00:00.000Z") });
+        const controller = new AbortController();
+        const events: LogEvent[] = [];
+        onLogEvent.subscribe((event) => events.push(event), {
+            signal: controller.signal,
+        });
+        try {
+            const result = createLoggerFor("banana", {
+                include: ["level", "time", "uptime", "namespace", "message"],
+            }).warn("test");
+            const uptime = events[0].uptime / 1000;
+            expect(result).toEqual([
+                `%cWARN %c2026-01-31T12:00:00.000Z %c${uptime}s %c[banana] %ctest`,
+                "color: dimgray",
+                "color: lightgray",
+                "color: darkgray",
+                "color: dimgray",
+                "",
+            ]);
+        } finally {
+            controller.abort();
+            vi.useRealTimers();
+        }
+    });
+    it("sends the current time and uptime in events", () => {
+        const start = new Date("2100-01-01T00:00:00.000Z");
+        vi.useFakeTimers({ now: start });
+        const controller = new AbortController();
+        const events: LogEvent[] = [];
+        onLogEvent.subscribe((event) => events.push(event), {
+            signal: controller.signal,
+        });
+        try {
+            const logger = createLoggerFor("banana");
+            logger("one");
+            vi.advanceTimersByTime(1500);
+            logger("two");
+            const [one, two] = events;
+            expect(one.time).toEqual(start);
+            expect(two.time.getTime() - one.time.getTime()).toBe(1500);
+            expect(two.uptime - one.uptime).toBe(1500);
+            // Counted from when the library loaded, not from 1970
+            expect(one.uptime).toBeGreaterThan(0);
+            expect(one.uptime).toBeLessThan(start.getTime());
+        } finally {
+            controller.abort();
+            vi.useRealTimers();
+        }
+    });
+    it("orders levels as debug, info, warn, error", () => {
+        const levels = ["debug", "info", "warn", "error"] as const;
+        levels.forEach((logThreshold, index) => {
+            const logger = createLoggerFor("banana", { logThreshold });
+            const printed = levels.filter(
+                (level) => logger[level]("test").length > 0,
+            );
+            expect(printed).toEqual(levels.slice(index));
+        });
+    });
+    it("keeps earlier settings when a logger is configured again", () => {
+        const logger = createLoggerFor("banana", { include: ["message"] });
+        logger.config({ logThreshold: "warn" });
+        logger.config({ style: { message: "color: red" } });
+        expect(logger.info("test")).toEqual([]);
+        expect(logger.warn("test")).toEqual(["%ctest", "color: red"]);
+    });
+    it("escapes % in the delimiter", () => {
+        const logger = createLoggerFor("banana", {
+            include: ["message", "end"],
+            delimiter: "%s",
+        });
+        expect(logger("test", 1)).toEqual(["test%%send", 1]);
+    });
+    it.each<[string, (source: typeof onLogEvent) => typeof onLogEvent]>([
+        ["map", (source) => source.map((event) => event)],
+        ["filter", (source) => source.filter(() => true)],
+        ["take", (source) => source.take(1)],
+        ["drop", (source) => source.drop(0)],
+        ["takeUntil", (source) => source.takeUntil(source.filter(() => false))],
+        ["flatMap", (source) => source.flatMap((event) => [event])],
+        ["switchMap", (source) => source.switchMap((event) => [event])],
+        ["inspect", (source) => source.inspect()],
+        ["catch", (source) => source.catch(() => [])],
+        ["finally", (source) => source.finally(() => {})],
+    ])("reports errors from subscribers after %s", (_name, operator) => {
+        const report = vi.spyOn(console, "error").mockImplementation(() => {});
+        const controller = new AbortController();
+        const failure = new Error("subscriber failed");
+        try {
+            operator(onLogEvent).subscribe(
+                () => {
+                    throw failure;
+                },
+                { signal: controller.signal },
+            );
+            createLoggerFor("banana")("test");
+            expect(report).toHaveBeenCalledTimes(1);
+            expect(report.mock.lastCall).toContain(failure);
+        } finally {
+            controller.abort();
+            report.mockRestore();
+        }
+    });
     it("accepts log levels as plain strings", () => {
         const logger = createLoggerFor("banana", { logThreshold: "warn" });
         expect(logger.info("test")).toEqual([]);
