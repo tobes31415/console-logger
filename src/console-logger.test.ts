@@ -470,6 +470,31 @@ describe("console-logger", () => {
             report.mockRestore();
         }
     });
+    it.each([
+        ["user %s", ["bob", 1], "user %s", ["bob"], [1]],
+        ["%s is %d", ["bob"], "%s is %%d", ["bob"], []],
+        ["50%d", [], "50%%d", [], []],
+        ["100%", [], "100%%", [], []],
+        ["100%% %s", ["bob"], "100%% %s", ["bob"], []],
+        ["%cred", ["color: red"], "%cred", ["color: red"], []],
+    ])(
+        "matches values to %j when a styled section follows",
+        (message, extras, text, used, unused) => {
+            const logger = createLoggerFor("banana", {
+                include: ["level", "message", "namespace"],
+                style: { level: "level-style", namespace: "name-style" },
+                delimiter: "",
+            });
+            expect(logger(message, ...extras)).toEqual([
+                `%cDEBUG%c${text}%c[banana]`,
+                "level-style",
+                "",
+                ...used,
+                "name-style",
+                ...unused,
+            ]);
+        },
+    );
     it("accepts log levels as plain strings", () => {
         const logger = createLoggerFor("banana", { logThreshold: "warn" });
         expect(logger.info("test")).toEqual([]);

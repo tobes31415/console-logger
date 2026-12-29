@@ -312,34 +312,51 @@ function formatSection(
 }
 
 function formatLog(config: LoggerConfig, event: LogEvent): any[] {
-    const parts: { text: string; prefix: string; isMessage: boolean }[] = [];
-    const styles: string[] = [];
     let isStyleApplied = false;
-    config.include.forEach((section) => {
+    const parts = config.include.map((section) => {
         const isSection = isFormatSection(section);
-        const style = isSection ? config.style?.[section] : undefined;
-        const needsStyle = Boolean(style) || isStyleApplied;
-        if (needsStyle) {
-            styles.push(style || "");
-        }
-        isStyleApplied = Boolean(style);
-        parts.push({
+        const style = (isSection && config.style?.[section]) || "";
+        // An empty style ends the previous one
+        const needsStyle = style !== "" || isStyleApplied;
+        isStyleApplied = style !== "";
+        return {
             text: isSection ? formatSection(config, event, section) : section,
-            prefix: needsStyle ? "%c" : "",
+            style: needsStyle ? style : undefined,
             isMessage: section === "message",
-        });
+        };
     });
 
-    // Consoles only process "%" when there are more arguments after the first.
-    // The message is never escaped, so that console.log style substitutions work.
-    const args = [...styles, ...event.extras];
+    // Consoles only process "%" when there are more arguments after the first
+    const hasArgs =
+        event.extras.length > 0 ||
+        parts.some(({ style }) => style !== undefined);
     const escape = (text: string) =>
-        args.length > 0 ? text.replaceAll("%", "%%") : text;
-    const output = parts
-        .map(
-            ({ text, prefix, isMessage }) =>
-                prefix + (isMessage ? text : escape(text)),
-        )
-        .join(escape(config.delimiter ?? " "));
-    return [output, ...args];
+        hasArgs ? text.replaceAll("%", "%%") : text;
+
+    // Consoles match arguments to the text in order, so these have to line up
+    const args: any[] = [];
+    const extras = [...event.extras];
+    const useExtras = (message: string) =>
+        message.replace(/%(?:[%sdifjoOc]|$)/g, (match) => {
+            if (match === "%%") {
+                return match;
+            }
+            if (match === "%" || extras.length === 0) {
+                return "%" + match;
+            }
+            args.push(extras.shift());
+            return match;
+        });
+
+    const output = parts.map(({ text, style, isMessage }) => {
+        if (style !== undefined) {
+            args.push(style);
+        }
+        const prefix = style === undefined ? "" : "%c";
+        if (isMessage) {
+            return prefix + (hasArgs ? useExtras(text) : text);
+        }
+        return prefix + escape(text);
+    });
+    return [output.join(escape(config.delimiter ?? " ")), ...args, ...extras];
 }
