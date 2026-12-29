@@ -60,6 +60,20 @@ export interface Logger {
 }
 
 /**
+ * Prints directly to the console instead of returning arguments
+ *
+ * logger.info("This is a test");
+ */
+export interface NodeLogger {
+    (message: string, ...extras: any[]): void;
+    debug(message: string, ...extras: any[]): void;
+    error(message: string, ...extras: any[]): void;
+    warn(message: string, ...extras: any[]): void;
+    info(message: string, ...extras: any[]): void;
+    config(newConfig: Partial<LoggerConfig>): void;
+}
+
+/**
  * Controls which messages are logged and how they are formatted
  */
 export interface LoggerConfig {
@@ -137,56 +151,87 @@ const broadcastEvent = new LogEventSubject();
  */
 export const onLogEvent: Observable<LogEvent> = broadcastEvent;
 
+/**
+ * Changes the settings shared by all loggers, including ones that already exist.
+ * Settings given to an individual logger take priority over these.
+ */
 export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
     deepAssign(currentGlobalConfig, newConfig);
 }
 
+/**
+ * Creates a logger that returns arguments for you to pass to the console,
+ * which lets browsers show the line number of your code.
+ */
 export function createLoggerFor(
     namespace: string,
     config?: Partial<LoggerConfig>,
 ): Logger {
-    let currentConfig = config;
-    const getConfig = (): LoggerConfig =>
-        deepAssign({}, currentGlobalConfig, currentConfig);
-    const result: Logger = handleLog.bind(
-        undefined,
-        getConfig,
-        namespace,
-        undefined,
-    ) as Logger;
-    Object.values(LogLevel).forEach(
-        (level) =>
-            (result[level] = handleLog.bind(
-                undefined,
-                getConfig,
-                namespace,
-                level,
-            )),
-    );
-    result.config = (newConfig) => {
-        const previousConfig = currentConfig;
-        currentConfig = deepAssign({}, previousConfig, newConfig);
-    };
-    return result;
+    return buildLogger(namespace, config, (_level, args) => args);
+}
+
+/**
+ * Creates a logger that prints directly to the console. Intended for Node, where the
+ * console does not show line numbers. In a browser they would point at this library.
+ */
+export function createNodeLoggerFor(
+    namespace: string,
+    config?: Partial<LoggerConfig>,
+): NodeLogger {
+    return buildLogger(namespace, config, (level, args) => {
+        // Filtered messages have no arguments, and would print a blank line
+        if (args.length > 0) {
+            console[level](...args);
+        }
+    });
+}
+
+function buildLogger<T>(
+    namespace: string,
+    initialConfig: Partial<LoggerConfig> | undefined,
+    output: (level: LogLevel, args: any[]) => T,
+) {
+    let currentConfig = initialConfig;
+    const logAt =
+        (level?: LogLevel) =>
+        (message: string, ...extras: any[]): T => {
+            const config: LoggerConfig = deepAssign(
+                {},
+                currentGlobalConfig,
+                currentConfig,
+            );
+            const actualLevel = level ?? config.defaultLogLevel;
+            return output(
+                actualLevel,
+                handleLog(config, namespace, actualLevel, message, extras),
+            );
+        };
+    return Object.assign(logAt(), {
+        debug: logAt(LogLevel.debug),
+        error: logAt(LogLevel.error),
+        info: logAt(LogLevel.info),
+        warn: logAt(LogLevel.warn),
+        config: (newConfig: Partial<LoggerConfig>) => {
+            currentConfig = deepAssign({}, currentConfig, newConfig);
+        },
+    });
 }
 
 function handleLog(
-    configFn: () => LoggerConfig,
+    config: LoggerConfig,
     namespace: string,
-    level: LogLevel | undefined,
+    level: LogLevel,
     message: string,
-    ...extras: any[]
+    extras: any[],
 ): any[] {
-    const config = configFn();
-    const actualLevel = level || config.defaultLogLevel;
-    if (LEVEL_SEVERITY[actualLevel] < LEVEL_SEVERITY[config.logThreshold]) {
+    if (LEVEL_SEVERITY[level] < LEVEL_SEVERITY[config.logThreshold]) {
         return [];
     }
     const time = new Date();
     const logEvent: LogEvent = {
         message,
         namespace,
-        level: actualLevel,
+        level,
         extras,
         time,
         uptime: time.getTime() - APP_START_TIME,

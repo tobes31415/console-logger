@@ -1,13 +1,14 @@
 import { filter } from "@tobes31415/basic-observables";
 import {
     createLoggerFor,
+    createNodeLoggerFor,
     type LogEvent,
     onLogEvent,
     customizeDefaultLogConfig,
     LogLevel,
     type LoggerConfig,
 } from "./console-logger.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function worksForLogLevel(level: LogLevel) {
     it("works for " + level, () => {
@@ -434,5 +435,53 @@ describe("console-logger", () => {
         const logger = createLoggerFor("banana", { logThreshold: "warn" });
         expect(logger.info("test")).toEqual([]);
         expect(logger.warn("test")).not.toEqual([]);
+    });
+});
+
+describe("createNodeLoggerFor", () => {
+    const levels = Object.values(LogLevel);
+    const include = ["namespace", "message"];
+
+    beforeEach(() => {
+        levels.forEach((level) =>
+            vi.spyOn(console, level).mockImplementation(() => {}),
+        );
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each(levels)("prints %s messages to the matching method", (level) => {
+        const logger = createNodeLoggerFor("banana", { include });
+        expect(logger[level]("potato", { abc: 123 })).toBe(undefined);
+        const expected = createLoggerFor("banana", { include });
+        expect(vi.mocked(console[level]).mock.calls).toEqual([
+            expected("potato", { abc: 123 }),
+        ]);
+        levels
+            .filter((other) => other !== level)
+            .forEach((other) => expect(console[other]).not.toBeCalled());
+    });
+    it("uses the default level when called directly", () => {
+        const logger = createNodeLoggerFor("banana", {
+            defaultLogLevel: "warn",
+        });
+        logger("test");
+        expect(console.warn).toHaveBeenCalledTimes(1);
+        expect(console.debug).not.toBeCalled();
+    });
+    it("prints and emits nothing when filtered", () => {
+        const events: LogEvent[] = [];
+        const sub = onLogEvent.subscribe((event: LogEvent) => {
+            events.push(event);
+        });
+        const logger = createNodeLoggerFor("banana");
+        logger.config({ logThreshold: "error" });
+        logger.warn("hidden");
+        expect(console.warn).not.toBeCalled();
+        logger.error("shown");
+        expect(console.error).toHaveBeenCalledTimes(1);
+        sub.unsubscribe();
+        expect(events.map((event) => event.message)).toEqual(["shown"]);
     });
 });
