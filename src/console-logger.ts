@@ -1,4 +1,10 @@
-import { type Observable, Subject } from "@tobes31415/basic-observables";
+import {
+    type EventHandler,
+    type Observable,
+    type Observer,
+    Subject,
+    type Subscription,
+} from "@tobes31415/basic-observables";
 import { deepAssign, nullishCoalesce } from "./util.js";
 
 const APP_START_TIME = Date.now();
@@ -96,7 +102,36 @@ const DEFAULT_CONFIG: LoggerConfig = {
 };
 const currentGlobalConfig = deepAssign({}, DEFAULT_CONFIG);
 
-const broadcastEvent = new Subject<LogEvent>();
+class LogEventSubject extends Subject<LogEvent> {
+    override subscribe(
+        nextOrObserver: EventHandler<LogEvent> | Partial<Observer<LogEvent>>,
+        error?: EventHandler<any>,
+        complete?: EventHandler<void>,
+    ): Subscription {
+        let observer: Partial<Observer<LogEvent>> =
+            typeof nextOrObserver === "function"
+                ? { next: nextOrObserver, error, complete }
+                : nextOrObserver;
+        const subscription = super.subscribe({
+            next: (event) => observer.next?.(event),
+            error: (reason) => observer.error?.(reason),
+            complete: () => observer.complete?.(),
+        });
+        return {
+            unsubscribe: () => {
+                // As of basic-observables 2.0.1, unsubscribing from a Subject has no
+                // effect, so also let go of the observer to stop calling it.
+                observer = {};
+                subscription.unsubscribe();
+            },
+        };
+    }
+}
+
+const broadcastEvent = new LogEventSubject();
+/**
+ * Emits every message that passes its logger's threshold
+ */
 export const onLogEvent: Observable<LogEvent> = broadcastEvent;
 
 export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
@@ -153,9 +188,7 @@ function handleLog(
         time,
         uptime: time.getTime() - APP_START_TIME,
     };
-    try {
-        broadcastEvent.next(logEvent);
-    } catch {}
+    broadcastEvent.next(logEvent);
     return formatLog(config, logEvent);
 }
 

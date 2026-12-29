@@ -1,3 +1,4 @@
+import { filter } from "@tobes31415/basic-observables";
 import {
     createLoggerFor,
     type LogEvent,
@@ -373,5 +374,33 @@ describe("console-logger", () => {
     it("supports console substitutions in the message", () => {
         const logger = createLoggerFor("banana", { include: ["message"] });
         expect(logger("user %s", "bob")).toEqual(["user %s", "bob"]);
+    });
+    it("stops sending events after unsubscribing", () => {
+        let count = 0;
+        const handler = () => {
+            count++;
+        };
+        const subs = [
+            onLogEvent.subscribe(handler),
+            onLogEvent.subscribe({ next: handler }),
+        ];
+        const logger = createLoggerFor("banana");
+        logger("one");
+        expect(count).toBe(2);
+        subs.forEach((sub) => sub.unsubscribe());
+        logger("two");
+        expect(count).toBe(2);
+    });
+    it("supports piping events through operators", () => {
+        const namespaces: string[] = [];
+        const sub = onLogEvent
+            .pipe<LogEvent>(filter<LogEvent>((e) => e.namespace === "keep"))
+            .subscribe((e: LogEvent) => {
+                namespaces.push(e.namespace);
+            });
+        createLoggerFor("keep")("test");
+        createLoggerFor("drop")("test");
+        sub.unsubscribe();
+        expect(namespaces).toEqual(["keep"]);
     });
 });
