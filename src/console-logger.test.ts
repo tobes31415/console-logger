@@ -7,7 +7,7 @@ import {
     LogLevel,
     type LoggerConfig,
 } from "./console-logger.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 function worksForLogLevel(level: LogLevel) {
     it("works for " + level, () => {
@@ -402,5 +402,32 @@ describe("console-logger", () => {
         createLoggerFor("drop")("test");
         sub.unsubscribe();
         expect(namespaces).toEqual(["keep"]);
+    });
+    it("keeps subscribers that throw and reports the error", () => {
+        const failure = new Error("subscriber failed");
+        const report = vi.spyOn(console, "error").mockImplementation(() => {});
+        let count = 0;
+        const handler = () => {
+            count++;
+            throw failure;
+        };
+        const subs = [
+            onLogEvent.subscribe(handler),
+            onLogEvent.subscribe({ next: handler }),
+        ];
+        try {
+            const logger = createLoggerFor("banana");
+            logger("one");
+            logger("two");
+            expect(count).toBe(4);
+            expect(report).toHaveBeenCalledTimes(4);
+            expect(report.mock.lastCall).toContain(failure);
+            subs.forEach((sub) => sub.unsubscribe());
+            logger("three");
+            expect(count).toBe(4);
+        } finally {
+            subs.forEach((sub) => sub.unsubscribe());
+            report.mockRestore();
+        }
     });
 });

@@ -113,7 +113,15 @@ class LogEventSubject extends Subject<LogEvent> {
                 ? { next: nextOrObserver, error, complete }
                 : nextOrObserver;
         const subscription = super.subscribe({
-            next: (event) => observer.next?.(event),
+            next: (event) => {
+                // Subject drops a subscriber that throws. A failing log reporter should
+                // not stop receiving logs, so report its error and carry on.
+                try {
+                    observer.next?.(event);
+                } catch (reason) {
+                    console.error("Error in onLogEvent subscriber", reason);
+                }
+            },
             error: (reason) => observer.error?.(reason),
             complete: () => observer.complete?.(),
         });
