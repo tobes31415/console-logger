@@ -1,17 +1,21 @@
-export function deepAssign(target: any, ...others: any[]): any {
-    others.forEach((obj) => {
-        Object.keys(obj ?? {}).forEach((key) => {
-            const value = obj[key];
-            const origValue = target[key];
-            const bothAreObjects =
-                typeof value === "object" &&
-                typeof origValue === "object" &&
-                value &&
-                origValue;
-            const eitherIsArray =
-                Array.isArray(value) || Array.isArray(origValue);
-            if (bothAreObjects && !eitherIsArray) {
-                deepAssign(origValue, value);
+function isPlainObject(value: any): boolean {
+    if (typeof value !== "object" || value === null) {
+        return false;
+    }
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Merges the sources into the target. Nested plain objects are merged into copies,
+ * so sources are never modified or shared. Everything else is assigned by reference.
+ */
+export function deepAssign(target: any, ...sources: any[]): any {
+    sources.forEach((source) => {
+        Object.entries(source ?? {}).forEach(([key, value]) => {
+            if (isPlainObject(value)) {
+                const existing = isPlainObject(target[key]) ? target[key] : {};
+                target[key] = deepAssign({}, existing, value);
             } else {
                 target[key] = value;
             }

@@ -42,6 +42,15 @@ describe("deepAssign", () => {
         const B = deepAssign(A, {});
         expect(A).toEqual(B);
     });
+    it("Does not modify or share nested source objects", () => {
+        const A = { nested: { abc: 123 } };
+        const B = { nested: { abc: 456 } };
+        const C = deepAssign({}, A, B);
+        expect(C).toEqual({ nested: { abc: 456 } });
+        expect(A).toEqual({ nested: { abc: 123 } });
+        expect(C.nested).not.toBe(A.nested);
+        expect(C.nested).not.toBe(B.nested);
+    });
     it("Arrays are copied shallowly", () => {
         const A = { abc: [1, 2, 3] };
         const B = { abc: [1, 2] };

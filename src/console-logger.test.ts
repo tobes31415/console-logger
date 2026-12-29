@@ -312,4 +312,15 @@ describe("console-logger", () => {
         expect(result).toBeTruthy();
         expect(result).toEqual(["banana"]);
     });
+    it("does not leak one logger's config into others", () => {
+        const include = ["namespace"];
+        const other = createLoggerFor("other", { include });
+        const before = other("test");
+        const custom = createLoggerFor("custom", {
+            style: { namespace: "color: red" },
+            format: { namespace: "<${namespace}>" },
+        });
+        custom("test");
+        expect(other("test")).toEqual(before);
+    });
 });
