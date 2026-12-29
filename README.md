@@ -70,7 +70,30 @@ controller.abort();
 
 `onLogEvent` is a [native `Observable`](https://wicg.github.io/observable/) in browsers that have one. Elsewhere, such as in Node, it is a stand-in from [basic-observables](https://github.com/tobes31415/basic-observables) that behaves the same way, with the same operators.
 
-If a subscriber or an operator throws, the error is reported with `console.error` instead of being left uncaught, so it doesn't end a Node process. A subscriber that throws keeps receiving events. This doesn't cover promises: if your callback is async, catch its errors yourself.
+If a subscriber or an operator throws, the error is reported with `console.error` instead of being left uncaught, so it doesn't end a Node process. A subscriber that throws keeps receiving events.
+
+### Async subscribers
+
+Nothing waits for a promise that your callback returns, and its errors aren't reported for you. **In Node, a rejected promise that you don't handle ends the process by default**, so one failed request could take your application down. Always catch the errors:
+
+```ts
+import { onLogEvent } from "@tobes31415/console-logger";
+
+onLogEvent.subscribe(async (event) => {
+    try {
+        await fetch("https://example.com/logs", {
+            method: "POST",
+            body: JSON.stringify(event),
+        });
+    } catch (reason) {
+        console.error("Could not send the log", reason);
+    }
+});
+```
+
+### Don't use a logger inside a subscriber
+
+**A message logged from inside a subscriber is sent to that subscriber again.** That repeats until the stack overflows, or forever if you log after an `await`. This includes any function that your subscriber calls. Use `console` directly there, as in the example above.
 
 ## Customizing all loggers
 
@@ -108,7 +131,7 @@ console.warn(...logger.warn("This one does get logged"));
 
 ## Configuration
 
-Every setting is optional.
+Every setting is optional, and one that is `undefined` is ignored. The exceptions are `style` and `format`: set those, or a section in them, to `undefined` to remove the default.
 
 | Setting           | Default                                   | Purpose                                                                          |
 | ----------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
@@ -129,7 +152,7 @@ The sections are:
 | `time`      | A `Date`                              | `2026-01-31T12:00:00.000Z` |
 | `uptime`    | Milliseconds since the library loaded | `0.5s`                     |
 
-Messages support the console's own substitutions, so `logger("Hello %s", name)` works.
+Messages support the console's own substitutions, so `logger("Hello %s", name)` works. One without a matching value is printed as is.
 
 ## API
 
@@ -158,6 +181,8 @@ Messages support the console's own substitutions, so `logger("Hello %s", name)` 
 - One logger's `style` and `format` no longer affect other loggers.
 - Calling `customizeDefaultLogConfig` again keeps the settings from earlier calls.
 - A subscriber that throws is no longer dropped. Its error is reported with `console.error`.
+- A setting that is `undefined` is ignored. Before, `logThreshold: undefined` turned filtering off. `style` and `format` work as before.
+- A substitution such as `%s` in a message always gets the value you passed. Before, it could get the style of a section that came after the message.
 - A `%` in a namespace, literal, delimiter or formatted section is printed as is. Only messages support console substitutions.
 
 ## Thank you
