@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-const root = import.meta.dirname;
+const root = join(import.meta.dirname, "..");
 const workDir = join(root, "node_modules", ".readme-check");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 const source = readFileSync(join(root, "src", "console-logger.ts"), "utf8");
