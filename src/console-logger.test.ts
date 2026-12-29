@@ -525,8 +525,11 @@ describe("console-logger", () => {
             });
         }
     });
-    it("prints the namespace, uptime and message by default", () => {
-        const [text, ...args] = createLoggerFor("banana")("test", 1);
+    it("prints the namespace, uptime and message by default", async () => {
+        // A fresh copy, because other tests change the global settings
+        vi.resetModules();
+        const fresh = await import("./index.js");
+        const [text, ...args] = fresh.createLoggerFor("banana")("test", 1);
         expect(text).toMatch(/^%c\[banana\] %c\d+(\.\d+)?s %c- test$/);
         expect(args).toEqual(["color: dimgray", "color: darkgray", "", 1]);
     });
