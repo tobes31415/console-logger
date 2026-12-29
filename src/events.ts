@@ -89,10 +89,7 @@ export const onLogEvent: NativeObservable<LogEvent> = reportSubscriberErrors(
     new NativeObservable<LogEvent>((subscriber) => {
         logEventSubscriber = subscriber;
         subscriber.addTeardown(() => {
-            // Someone may have subscribed again while this one was closing
-            if (logEventSubscriber === subscriber) {
-                logEventSubscriber = undefined;
-            }
+            logEventSubscriber = undefined;
         });
     }),
 );

@@ -400,12 +400,11 @@ describe("console-logger", () => {
         expect(handler).toHaveBeenCalledTimes(3);
         expect(other).toHaveBeenCalledTimes(2);
     });
-    it("can be subscribed to again after everyone has left", () => {
+    it("keeps a subscriber that joins while the last one is leaving", () => {
         const logger = createLoggerFor("banana");
         const handler = vi.fn();
         const first = new AbortController();
         const second = new AbortController();
-        // Subscribing while the last subscriber is leaving
         first.signal.addEventListener("abort", () => {
             onLogEvent.subscribe(handler, { signal: second.signal });
         });
