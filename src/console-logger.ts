@@ -106,7 +106,28 @@ const DEFAULT_CONFIG: LoggerConfig = {
     format: Object.assign({}, DEFAULT_FORMAT),
     delimiter: " ",
 };
-const currentGlobalConfig = deepAssign({}, DEFAULT_CONFIG);
+
+/**
+ * Merges settings into the target. An undefined setting is skipped, so that
+ * `{ logThreshold: options.level }` is safe when there is no level. The exceptions
+ * are style and format, where undefined removes the default.
+ */
+function mergeConfig(
+    target: Partial<LoggerConfig>,
+    ...sources: (Partial<LoggerConfig> | undefined)[]
+): any {
+    const changes = sources.map((source) =>
+        Object.fromEntries(
+            Object.entries(source ?? {}).filter(
+                ([key, value]) =>
+                    value !== undefined || key === "style" || key === "format",
+            ),
+        ),
+    );
+    return deepAssign(target, ...changes);
+}
+
+const currentGlobalConfig: LoggerConfig = mergeConfig({}, DEFAULT_CONFIG);
 
 const CHAINABLE_METHODS = [
     "map",
@@ -194,7 +215,7 @@ export const onLogEvent: NativeObservable<LogEvent> = reportSubscriberErrors(
  * Settings given to an individual logger take priority over these.
  */
 export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
-    deepAssign(currentGlobalConfig, newConfig);
+    mergeConfig(currentGlobalConfig, newConfig);
 }
 
 /**
@@ -233,7 +254,7 @@ function buildLogger<T>(
     const logAt =
         (level?: LogLevel) =>
         (message: string, ...extras: any[]): T => {
-            const config: LoggerConfig = deepAssign(
+            const config: LoggerConfig = mergeConfig(
                 {},
                 currentGlobalConfig,
                 currentConfig,
@@ -250,7 +271,7 @@ function buildLogger<T>(
         info: logAt(LogLevel.info),
         warn: logAt(LogLevel.warn),
         config: (newConfig: Partial<LoggerConfig>) => {
-            currentConfig = deepAssign({}, currentConfig, newConfig);
+            currentConfig = mergeConfig({}, currentConfig, newConfig);
         },
     });
 }
@@ -358,5 +379,5 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
         }
         return prefix + escape(text);
     });
-    return [output.join(escape(config.delimiter ?? " ")), ...args, ...extras];
+    return [output.join(escape(config.delimiter)), ...args, ...extras];
 }

@@ -495,6 +495,36 @@ describe("console-logger", () => {
             ]);
         },
     );
+    it("uses the global settings in place of undefined ones", () => {
+        customizeDefaultLogConfig({
+            logThreshold: "warn",
+            defaultLogLevel: "error",
+            include: ["namespace", "level"],
+            delimiter: "|",
+            style: { namespace: undefined, level: undefined },
+        });
+        const unset = {
+            logThreshold: undefined,
+            defaultLogLevel: undefined,
+            include: undefined,
+            delimiter: undefined,
+        };
+        try {
+            customizeDefaultLogConfig(unset);
+            const logger = createLoggerFor("banana", unset);
+            logger.config(unset);
+            expect(logger.info("test")).toEqual([]);
+            expect(logger("test")).toEqual(["[banana]|ERROR"]);
+        } finally {
+            customizeDefaultLogConfig({
+                logThreshold: "debug",
+                defaultLogLevel: "debug",
+                include: ["namespace", "uptime", "-", "message"],
+                delimiter: " ",
+                style: { namespace: "color: dimgray", level: "color: dimgray" },
+            });
+        }
+    });
     it("accepts log levels as plain strings", () => {
         const logger = createLoggerFor("banana", { logThreshold: "warn" });
         expect(logger.info("test")).toEqual([]);
