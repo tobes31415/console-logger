@@ -100,12 +100,7 @@ const broadcastEvent = new Subject<LogEvent>();
 export const onLogEvent: Observable<LogEvent> = broadcastEvent;
 
 export function customizeDefaultLogConfig(newConfig: Partial<LoggerConfig>) {
-    deepAssign(
-        currentGlobalConfig,
-        DEFAULT_CONFIG,
-        currentGlobalConfig,
-        newConfig,
-    );
+    deepAssign(currentGlobalConfig, newConfig);
 }
 
 export function createLoggerFor(

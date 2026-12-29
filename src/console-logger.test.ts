@@ -323,4 +323,17 @@ describe("console-logger", () => {
         custom("test");
         expect(other("test")).toEqual(before);
     });
+    it("keeps earlier global settings when customized again", () => {
+        customizeDefaultLogConfig({ logThreshold: LogLevel.warn });
+        customizeDefaultLogConfig({ delimiter: "|" });
+        try {
+            const logger = createLoggerFor("banana");
+            expect(logger("test")).toEqual([]);
+        } finally {
+            customizeDefaultLogConfig({
+                logThreshold: LogLevel.debug,
+                delimiter: " ",
+            });
+        }
+    });
 });
