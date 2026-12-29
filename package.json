@@ -1,6 +1,6 @@
 {
   "name": "@tobes31415/console-logger",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "Formats console logs while preserving stack trace info",
   "type": "module",
   "exports": {
@@ -41,6 +41,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@tobes31415/basic-observables": "^2.0.0"
+    "@tobes31415/basic-observables": "^2.0.1"
   }
 }
