@@ -40,7 +40,7 @@ describe("deepAssign", () => {
     it("Returns the target", () => {
         const A = {};
         const B = deepAssign(A, {});
-        expect(A).toEqual(B);
+        expect(A).toBe(B);
     });
     it("Does not modify or share nested source objects", () => {
         const A = { nested: { abc: 123 } };
