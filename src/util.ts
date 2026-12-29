@@ -23,14 +23,3 @@ export function deepAssign(target: any, ...sources: any[]): any {
     });
     return target;
 }
-
-export function isNullorUndefined(value: any): boolean {
-    return value === null || value === undefined;
-}
-
-export function nullishCoalesce<T>(
-    value: T | null | undefined,
-    replacement: T,
-): T {
-    return isNullorUndefined(value) ? replacement : value!;
-}

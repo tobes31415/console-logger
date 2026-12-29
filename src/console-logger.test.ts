@@ -430,4 +430,9 @@ describe("console-logger", () => {
             report.mockRestore();
         }
     });
+    it("accepts log levels as plain strings", () => {
+        const logger = createLoggerFor("banana", { logThreshold: "warn" });
+        expect(logger.info("test")).toEqual([]);
+        expect(logger.warn("test")).not.toEqual([]);
+    });
 });

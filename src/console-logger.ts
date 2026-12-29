@@ -5,32 +5,27 @@ import {
     Subject,
     type Subscription,
 } from "@tobes31415/basic-observables";
-import { deepAssign, nullishCoalesce } from "./util.js";
+import { deepAssign } from "./util.js";
 
 const APP_START_TIME = Date.now();
 
 /**
  * Log level matches the console log levels
  */
-export enum LogLevel {
-    debug = "debug",
-    error = "error",
-    info = "info",
-    warn = "warn",
-}
+export const LogLevel = {
+    debug: "debug",
+    error: "error",
+    info: "info",
+    warn: "warn",
+} as const;
+export type LogLevel = (typeof LogLevel)[keyof typeof LogLevel];
 
-function LevelToNumber(level: LogLevel): number {
-    switch (level) {
-        case LogLevel.debug:
-            return 0;
-        case LogLevel.info:
-            return 1;
-        case LogLevel.warn:
-            return 2;
-        case LogLevel.error:
-            return 3;
-    }
-}
+const LEVEL_SEVERITY: Record<LogLevel, number> = {
+    debug: 0,
+    info: 1,
+    warn: 2,
+    error: 3,
+};
 
 /**
  * The information broadcast to the observable when the logger is invoked
@@ -184,7 +179,7 @@ function handleLog(
 ): any[] {
     const config = configFn();
     const actualLevel = level || config.defaultLogLevel;
-    if (LevelToNumber(actualLevel) < LevelToNumber(config.logThreshold)) {
+    if (LEVEL_SEVERITY[actualLevel] < LEVEL_SEVERITY[config.logThreshold]) {
         return [];
     }
     const time = new Date();
@@ -262,6 +257,6 @@ function formatLog(config: LoggerConfig, event: LogEvent): any[] {
             ({ text, prefix, isMessage }) =>
                 prefix + (isMessage ? text : escape(text)),
         )
-        .join(escape(nullishCoalesce(config.delimiter, " ")));
+        .join(escape(config.delimiter ?? " "));
     return [output, ...args];
 }
