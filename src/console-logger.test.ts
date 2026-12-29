@@ -336,4 +336,42 @@ describe("console-logger", () => {
             });
         }
     });
+    it("keeps $ patterns in messages intact", () => {
+        const logger = createLoggerFor("banana", { include: ["message"] });
+        expect(logger("cost $& and $$5")).toEqual(["cost $& and $$5"]);
+    });
+    it("treats names inherited from Object as literals", () => {
+        const logger = createLoggerFor("banana", {
+            include: ["constructor", "message"],
+        });
+        expect(logger("test")).toEqual(["constructor test"]);
+    });
+    it("treats extras as a literal", () => {
+        const logger = createLoggerFor("banana", {
+            include: ["extras", "message"],
+        });
+        expect(logger("test", 1)).toEqual(["extras test", 1]);
+    });
+    it("escapes % outside the message when the console will format it", () => {
+        const logger = createLoggerFor("50%d", {
+            include: ["namespace", "100%s", "message"],
+            style: { namespace: "color: red" },
+        });
+        expect(logger("test")).toEqual([
+            "%c[50%%d] %c100%%s test",
+            "color: red",
+            "",
+        ]);
+    });
+    it("leaves % alone when there is nothing for the console to format", () => {
+        const logger = createLoggerFor("50%d", {
+            include: ["namespace", "message"],
+            style: { namespace: undefined },
+        });
+        expect(logger("test")).toEqual(["[50%d] test"]);
+    });
+    it("supports console substitutions in the message", () => {
+        const logger = createLoggerFor("banana", { include: ["message"] });
+        expect(logger("user %s", "bob")).toEqual(["user %s", "bob"]);
+    });
 });

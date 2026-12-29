@@ -1,5 +1,5 @@
 import { type Observable, Subject } from "@tobes31415/basic-observables";
-import { deepAssign, isNullorUndefined, nullishCoalesce } from "./util.js";
+import { deepAssign, nullishCoalesce } from "./util.js";
 
 const APP_START_TIME = Date.now();
 
@@ -159,56 +159,68 @@ function handleLog(
     return formatLog(config, logEvent);
 }
 
+const FORMAT_SECTIONS: readonly string[] = [
+    "message",
+    "namespace",
+    "time",
+    "uptime",
+    "level",
+] satisfies LogEventFormatSections[];
+
+function isFormatSection(section: string): section is LogEventFormatSections {
+    return FORMAT_SECTIONS.includes(section);
+}
+
+function formatSection(
+    config: LoggerConfig,
+    event: LogEvent,
+    section: LogEventFormatSections,
+): string {
+    const value = event[section];
+    const formatter = config.format?.[section];
+    if (!formatter) {
+        return String(value);
+    }
+    if (typeof formatter === "string") {
+        // A replacer function, because "$" has special meaning in a replacement string
+        return formatter.replace("${" + section + "}", () => String(value));
+    }
+    if (typeof formatter === "function") {
+        return formatter(value);
+    }
+    console.error(formatter, config);
+    throw new Error("Log Formatter invalid, must be string or function");
+}
+
 function formatLog(config: LoggerConfig, event: LogEvent): any[] {
-    const result: string[] = [];
+    const parts: { text: string; prefix: string; isMessage: boolean }[] = [];
     const styles: string[] = [];
     let isStyleApplied = false;
-    config.include.forEach((include) => {
-        const section = include as LogEventFormatSections;
-        const value = event[section];
-        const interim: string[] = [];
-        const clearStyle = () => {
-            if (isStyleApplied) {
-                interim.push("%c");
-                styles.push("");
-                isStyleApplied = false;
-            }
-        };
-
-        if (isNullorUndefined(value)) {
-            clearStyle();
-            interim.push(section); // a literal
-        } else {
-            if (config.style && config.style[section]) {
-                interim.push("%c");
-                styles.push(config.style[section]);
-                isStyleApplied = true;
-            } else {
-                clearStyle();
-            }
-            const formatter = config.format
-                ? config.format[section]
-                : undefined;
-            if (!formatter) {
-                interim.push("" + value);
-            } else if (typeof formatter === "string") {
-                interim.push(
-                    formatter.replace("${" + section + "}", "" + value),
-                );
-            } else if (typeof formatter === "function") {
-                interim.push(formatter(value));
-            } else {
-                console.error(formatter, config);
-                throw new Error(
-                    "Log Formatter invalid, must be string or function",
-                );
-            }
+    config.include.forEach((section) => {
+        const isSection = isFormatSection(section);
+        const style = isSection ? config.style?.[section] : undefined;
+        const needsStyle = Boolean(style) || isStyleApplied;
+        if (needsStyle) {
+            styles.push(style || "");
         }
-        result.push(interim.join(""));
+        isStyleApplied = Boolean(style);
+        parts.push({
+            text: isSection ? formatSection(config, event, section) : section,
+            prefix: needsStyle ? "%c" : "",
+            isMessage: section === "message",
+        });
     });
-    return [
-        result.join(nullishCoalesce(config.delimiter, " ")),
-        ...styles,
-        ...event.extras,
-    ];
+
+    // Consoles only process "%" when there are more arguments after the first.
+    // The message is never escaped, so that console.log style substitutions work.
+    const args = [...styles, ...event.extras];
+    const escape = (text: string) =>
+        args.length > 0 ? text.replaceAll("%", "%%") : text;
+    const output = parts
+        .map(
+            ({ text, prefix, isMessage }) =>
+                prefix + (isMessage ? text : escape(text)),
+        )
+        .join(escape(nullishCoalesce(config.delimiter, " ")));
+    return [output, ...args];
 }
